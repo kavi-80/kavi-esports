@@ -1,0 +1,2281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="application-name" content="Kavi" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Kavi — Free Fire Tournaments</title>
+
+  <!-- Firebase Realtime SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-elev: #131823;
+      --bg-card: #181f2e;
+      --bg-input: #101520;
+      --border: #252f45;
+      --text: #f3f6fc;
+      --muted: #8f9bb3;
+      --accent: #ff5500;
+      --accent-2: #ff8c00;
+      --green: #16c784;
+      --red: #ff3b5c;
+      --yellow: #f5b942;
+      --blue: #3b82f6;
+      --radius: 14px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    input, textarea, select { user-select: text; -webkit-user-select: text; }
+
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      overscroll-behavior: none; min-height: 100vh;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    .app-shell {
+      max-width: 480px; margin: 0 auto; min-height: 100vh;
+      background: var(--bg); position: relative;
+      padding-bottom: calc(78px + var(--safe-bottom));
+    }
+
+    /* Splash */
+    #splash-screen {
+      position: fixed; inset: 0; z-index: 9999;
+      background: radial-gradient(circle at top, #1f1420 0%, #0b0e14 70%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    #splash-screen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .splash-logo {
+      width: 82px; height: 82px; border-radius: 22px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 38px; font-weight: 900; color: #fff;
+      box-shadow: 0 12px 35px rgba(255, 85, 0, 0.4);
+    }
+    .splash-title { margin-top: 16px; font-size: 26px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; }
+    .splash-sub { margin-top: 6px; font-size: 12px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; }
+
+    /* Strict Offline Blocker */
+    #offline-screen {
+      position: fixed; inset: 0; z-index: 9998;
+      background: rgba(11, 14, 20, 0.97);
+      backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center;
+      padding: 24px; text-align: center;
+    }
+    #offline-screen.open { display: flex; }
+
+    /* Professional Notification Banner */
+    #notify-box {
+      position: fixed; top: 14px; left: 50%;
+      transform: translateX(-50%) translateY(-140px);
+      width: calc(100% - 28px); max-width: 440px;
+      background: rgba(20, 27, 42, 0.98);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--green);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex; align-items: flex-start; gap: 11px;
+      z-index: 9995;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      opacity: 0; pointer-events: none;
+    }
+    #notify-box.show { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
+    #notify-box.ok { border-left-color: var(--green); }
+    #notify-box.err { border-left-color: var(--red); }
+    #notify-box.info { border-left-color: var(--blue); }
+    .notify-ico {
+      width: 30px; height: 30px; border-radius: 9px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; flex-shrink: 0; background: rgba(255,255,255,0.06);
+    }
+    .notify-title { font-size: 13px; font-weight: 800; color: #fff; line-height: 1.25; }
+    .notify-msg { font-size: 11.5px; color: #b8c4db; margin-top: 2px; line-height: 1.35; }
+
+    /* Live Dot */
+    .sync-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--green); display: inline-block; margin-right: 4px;
+      box-shadow: 0 0 6px var(--green);
+    }
+    .sync-dot.offline { background: var(--red); box-shadow: 0 0 6px var(--red); }
+
+    /* Top Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(11, 14, 20, 0.92); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; }
+    .brand-badge {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 18px; color: #fff;
+    }
+    .brand-name { font-size: 18px; font-weight: 900; letter-spacing: 0.6px; line-height: 1.1; }
+    .brand-tag { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; display: flex; align-items: center; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
+    .wallet-pill {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 999px;
+      padding: 6px 12px; font-size: 13px; font-weight: 800;
+      display: flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .wallet-pill span { color: var(--green); }
+    .admin-pill {
+      background: linear-gradient(135deg, #ff3b5c, #ff7a00); color: #fff;
+      border: none; border-radius: 999px; padding: 6px 11px;
+      font-size: 11px; font-weight: 800; cursor: pointer; letter-spacing: 0.3px;
+    }
+
+    /* Ticker */
+    .ticker {
+      background: rgba(255, 85, 0, 0.12); border-bottom: 1px solid rgba(255, 85, 0, 0.25);
+      padding: 7px 14px; font-size: 12px; color: #ffd7c2;
+      display: flex; align-items: center; gap: 8px; overflow: hidden;
+    }
+    .ticker-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; box-shadow: 0 0 8px var(--accent); }
+    .ticker-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Pages & Cards */
+    .page { padding: 14px; display: none; }
+    .page.active { display: block; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
+    }
+    .section-title { font-size: 15px; font-weight: 800; margin: 4px 0 10px; display: flex; align-items: center; justify-content: space-between; }
+    .muted { color: var(--muted); }
+    .small { font-size: 12px; }
+    .xs { font-size: 11px; }
+
+    /* Hero Banner */
+    .hero-banner {
+      border-radius: 16px; padding: 18px 16px; margin-bottom: 12px;
+      position: relative; overflow: hidden;
+      background: linear-gradient(135deg, #251320 0%, #171e30 60%, #101522 100%);
+      border: 1px solid rgba(255, 85, 0, 0.35);
+      background-size: cover; background-position: center;
+    }
+    .hero-overlay { position: relative; z-index: 2; }
+    .hero-banner.has-img::before {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(90deg, rgba(11,14,20,0.88) 0%, rgba(11,14,20,0.45) 100%);
+      z-index: 1;
+    }
+    .hero-badge {
+      display: inline-block; background: var(--accent); color: #fff;
+      font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+      text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 8px;
+    }
+    .hero-title { font-size: 20px; font-weight: 900; margin: 0 0 5px; line-height: 1.2; }
+    .hero-sub { font-size: 12px; color: #cfd8ea; margin: 0 0 12px; line-height: 1.4; }
+
+    /* WhatsApp Card */
+    .wa-card {
+      background: linear-gradient(135deg, rgba(22, 199, 132, 0.14), rgba(16, 185, 129, 0.05));
+      border: 1px solid rgba(22, 199, 132, 0.35); border-radius: var(--radius);
+      padding: 12px 14px; margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .wa-info h4 { margin: 0 0 3px; font-size: 13px; font-weight: 800; color: #d8ffef; }
+    .wa-info p { margin: 0; font-size: 11px; color: #9edec4; }
+    .wa-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: none; border-radius: 10px; padding: 10px 14px;
+      font-size: 13px; font-weight: 800; cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease; text-align: center;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+    .btn-green { background: var(--green); color: #062115; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-ghost { background: var(--bg-elev); color: var(--text); border: 1px solid var(--border); }
+    .btn-sm { padding: 7px 10px; font-size: 11px; border-radius: 8px; }
+    .btn-block { width: 100%; }
+
+    /* Chips */
+    .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--muted);
+      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      cursor: pointer; white-space: nowrap;
+    }
+    .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    /* Match Card */
+    .match-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px; margin-bottom: 12px;
+    }
+    .match-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+    .match-title { font-size: 15px; font-weight: 800; margin: 0 0 4px; }
+    .match-meta { font-size: 11px; color: var(--muted); }
+    .countdown-pill {
+      display: inline-block; margin-top: 5px;
+      background: rgba(245, 185, 66, 0.14); border: 1px solid rgba(245, 185, 66, 0.35);
+      color: var(--yellow); font-size: 11px; font-weight: 800;
+      padding: 3px 8px; border-radius: 6px;
+    }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 6px;
+      font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    .badge-accent { background: rgba(255,85,0,0.18); color: #ff8c42; }
+    .badge-green { background: rgba(22,199,132,0.18); color: var(--green); }
+    .badge-red { background: rgba(255,59,92,0.18); color: var(--red); }
+    .badge-yellow { background: rgba(245,185,66,0.18); color: var(--yellow); }
+    .badge-blue { background: rgba(59,130,246,0.18); color: #60a5fa; }
+
+    .match-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px; margin-bottom: 10px; text-align: center;
+    }
+    .mg-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .mg-val { font-size: 14px; font-weight: 900; margin-top: 2px; }
+    .progress-wrap { margin-bottom: 10px; }
+    .progress-top { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+    .progress-bar { height: 6px; background: var(--bg-input); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 999px; }
+
+    .room-box {
+      background: rgba(22, 199, 132, 0.1); border: 1px dashed rgba(22, 199, 132, 0.5);
+      border-radius: 10px; padding: 10px; margin-top: 8px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+
+    .redeem-box {
+      background: rgba(59, 130, 246, 0.12); border: 1px dashed rgba(59, 130, 246, 0.5);
+      border-radius: 8px; padding: 8px 10px; margin-top: 8px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+
+    /* Refer Box */
+    .refer-box {
+      background: linear-gradient(135deg, rgba(255,85,0,0.15), rgba(245,185,66,0.08));
+      border: 1px dashed rgba(255,85,0,0.5); border-radius: 14px;
+      padding: 14px; margin-bottom: 12px; text-align: center;
+    }
+    .refer-code { font-size: 22px; font-weight: 900; letter-spacing: 3px; color: var(--yellow); margin: 6px 0; }
+
+    /* Leaderboard */
+    .lb-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 11px 13px; margin-bottom: 8px;
+    }
+    .lb-rank {
+      width: 32px; height: 32px; border-radius: 10px;
+      background: var(--bg-input); display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 14px; flex-shrink: 0;
+    }
+    .lb-rank.r1 { background: linear-gradient(135deg, #ffd700, #f59e0b); color: #1a1200; }
+    .lb-rank.r2 { background: linear-gradient(135deg, #e5e7eb, #9ca3af); color: #111; }
+    .lb-rank.r3 { background: linear-gradient(135deg, #d97706, #92400e); color: #fff; }
+
+    /* Forms */
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block; font-size: 11px; font-weight: 700; color: var(--muted);
+      margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    .input, select.input, textarea.input {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 12px; color: var(--text); font-size: 14px; outline: none;
+    }
+    .input:focus { border-color: var(--accent); }
+    .input-prefix-wrap {
+      display: flex; align-items: center; background: var(--bg-input);
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    .input-prefix-wrap:focus-within { border-color: var(--accent); }
+    .input-prefix {
+      padding: 11px 12px; background: rgba(255,255,255,0.04);
+      border-right: 1px solid var(--border); font-weight: 800; font-size: 13px; color: var(--muted);
+    }
+    .input-prefix-wrap input {
+      border: none; background: transparent; color: var(--text);
+      padding: 11px 12px; font-size: 14px; width: 100%; outline: none;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* Auth Screen */
+    #auth-screen {
+      max-width: 480px; margin: 0 auto; min-height: 100vh;
+      padding: 24px 16px; display: none; flex-direction: column; justify-content: center;
+    }
+    #auth-screen.active { display: flex; }
+    .auth-header { text-align: center; margin-bottom: 22px; }
+    .auth-tabs {
+      display: grid; grid-template-columns: 1fr 1fr;
+      background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 12px; padding: 4px; margin-bottom: 16px;
+    }
+    .auth-tab {
+      border: none; background: transparent; color: var(--muted);
+      padding: 10px; border-radius: 9px; font-weight: 800; font-size: 13px; cursor: pointer;
+    }
+    .auth-tab.active { background: var(--accent); color: #fff; }
+
+    /* Bottom Nav */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+      width: 100%; max-width: 480px;
+      background: rgba(19, 24, 35, 0.96); backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      padding: 8px 4px calc(8px + var(--safe-bottom)); z-index: 60;
+    }
+    .nav-btn {
+      background: none; border: none; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 10px; font-weight: 700; cursor: pointer; padding: 4px 0;
+    }
+    .nav-btn .ico { font-size: 18px; line-height: 1; }
+    .nav-btn.active { color: var(--accent); }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.78);
+      z-index: 200; display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-backdrop.center { align-items: center; padding: 18px; }
+    .modal-sheet {
+      width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
+      background: var(--bg-elev); border-top: 1px solid var(--border);
+      border-radius: 20px 20px 0 0; padding: 16px 16px calc(20px + var(--safe-bottom));
+    }
+    .modal-backdrop.center .modal-sheet {
+      border-radius: 18px; border: 1px solid var(--border); max-width: 380px;
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .modal-head h3 { margin: 0; font-size: 16px; font-weight: 900; }
+    .close-btn {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text);
+      width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer;
+    }
+
+    /* Admin Overlay */
+    #admin-overlay { position: fixed; inset: 0; z-index: 150; background: var(--bg); display: none; overflow-y: auto; }
+    #admin-overlay.open { display: block; }
+    .admin-inner { max-width: 480px; margin: 0 auto; padding-bottom: 40px; }
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .stat-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .stat-num { font-size: 22px; font-weight: 900; margin-top: 4px; }
+
+    /* QR Box */
+    .qr-box { background: #fff; border-radius: 14px; padding: 12px; display: inline-block; margin: 8px auto; }
+    .qr-box img { display: block; width: 190px; height: 190px; }
+
+    .divider { height: 1px; background: var(--border); margin: 12px 0; }
+    .list-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 0; border-bottom: 1px solid var(--border);
+    }
+    .list-row:last-child { border-bottom: none; }
+    .empty-state { text-align: center; padding: 28px 14px; color: var(--muted); font-size: 13px; }
+    .alert-card {
+      background: rgba(255, 59, 92, 0.12); border: 1px solid rgba(255, 59, 92, 0.45);
+      border-radius: 12px; padding: 11px; margin-bottom: 8px;
+    }
+
+    /* Maintenance */
+    #maintenance-screen {
+      position: fixed; inset: 0; z-index: 120; background: var(--bg);
+      display: none; align-items: center; justify-content: center; padding: 24px; text-align: center;
+    }
+    #maintenance-screen.open { display: flex; }
+  </style>
+</head>
+<body>
+
+  <!-- Splash -->
+  <div id="splash-screen">
+    <div class="splash-logo">K</div>
+    <div class="splash-title">KAVI</div>
+    <div class="splash-sub">Connecting to Live Server...</div>
+  </div>
+
+  <!-- Strict Online-Only Blocker -->
+  <div id="offline-screen">
+    <div class="card" style="max-width:340px;width:100%;">
+      <div style="font-size:44px;margin-bottom:8px;">📡</div>
+      <h2 style="margin:0 0 8px;">No Internet Connection</h2>
+      <p class="muted small" style="margin:0 0 16px;line-height:1.5;">Kavi Esports requires an active internet connection to sync live matches, wallets, and room credentials. Please enable mobile data or Wi-Fi.</p>
+      <button class="btn btn-primary btn-block" onclick="retryConnection()">Retry Connection</button>
+    </div>
+  </div>
+
+  <!-- Professional English Notification Banner -->
+  <div id="notify-box" class="ok" onclick="hideNotify()">
+    <div class="notify-ico" id="notify-ico">✓</div>
+    <div style="flex:1;">
+      <div class="notify-title" id="notify-title">Success</div>
+      <div class="notify-msg" id="notify-msg">Action completed successfully.</div>
+    </div>
+  </div>
+
+  <!-- Maintenance Mode Screen -->
+  <div id="maintenance-screen">
+    <div class="card" style="max-width:360px;width:100%;">
+      <div style="font-size:40px;margin-bottom:8px;">🛠️</div>
+      <h2 style="margin:0 0 8px;">Scheduled Maintenance</h2>
+      <p class="muted small" style="margin:0 0 16px;">The tournament server is currently under maintenance. Please check back shortly or visit our official WhatsApp Channel for updates.</p>
+      <a id="maint-wa-link" href="https://whatsapp.com/channel/0029VaEpOV5Chq6QhOdzyR3L" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-block" style="margin-bottom:10px;">Open WhatsApp Channel</a>
+      <button class="btn btn-ghost btn-block btn-sm" onclick="handleLogout()">Switch Account / Admin Login</button>
+    </div>
+  </div>
+
+  <!-- Auth Screen -->
+  <div id="auth-screen">
+    <div class="auth-header">
+      <div class="splash-logo" style="margin:0 auto 12px;width:64px;height:64px;font-size:30px;border-radius:18px;">K</div>
+      <h1 style="margin:0;font-size:24px;font-weight:900;">KAVI ESPORTS</h1>
+      <p class="muted small" style="margin:4px 0 0;">Live Cloud Tournaments • Permanent Account Sync</p>
+    </div>
+
+    <div class="card">
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Login</button>
+        <button class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">Create Account</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="login-form" onsubmit="handleLogin(event)">
+        <div class="field">
+          <label>Indian Mobile Number</label>
+          <div class="input-prefix-wrap">
+            <span class="input-prefix">+91</span>
+            <input type="tel" id="login-mobile" maxlength="10" inputmode="numeric" placeholder="10-digit mobile number" required />
+          </div>
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input type="password" id="login-pass" class="input" placeholder="Enter your password" required />
+        </div>
+        <button type="submit" id="login-submit-btn" class="btn btn-primary btn-block">Sign In to Arena</button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="register-form" style="display:none;" onsubmit="handleRegister(event)">
+        <div class="field">
+          <label>Indian Mobile Number</label>
+          <div class="input-prefix-wrap">
+            <span class="input-prefix">+91</span>
+            <input type="tel" id="reg-mobile" maxlength="10" inputmode="numeric" placeholder="Starts with 6, 7, 8, or 9" required />
+          </div>
+        </div>
+        <div class="field">
+          <label>Create Password (min 4 chars)</label>
+          <input type="password" id="reg-pass" class="input" minlength="4" placeholder="Choose a strong password" required />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Free Fire IGN</label>
+            <input type="text" id="reg-ign" class="input" placeholder="e.g. Kavi_OP" required />
+          </div>
+          <div class="field">
+            <label>Free Fire UID</label>
+            <input type="tel" id="reg-uid" class="input" inputmode="numeric" placeholder="e.g. 245891023" required />
+          </div>
+        </div>
+        <div class="field">
+          <label>Referral Code (Optional)</label>
+          <input type="text" id="reg-ref" class="input" placeholder="e.g. KAVI1234" style="text-transform:uppercase;" />
+        </div>
+        <button type="submit" id="reg-submit-btn" class="btn btn-primary btn-block">Create Cloud Account</button>
+      </form>
+
+      <div class="xs muted" style="text-align:center;margin-top:12px;">
+        ⚡ Online Cloud Connected • v4.0
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="app-shell" id="main-app" style="display:none;">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">K</div>
+        <div>
+          <div class="brand-name" id="top-app-name">Kavi</div>
+          <div class="brand-tag"><span class="sync-dot" id="sync-dot"></span><span id="sync-label">Live</span></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button class="admin-pill" id="top-admin-btn" style="display:none;" onclick="openAdminPanel()">ADMIN</button>
+        <div class="wallet-pill" onclick="switchTab('wallet')">
+          💰 <span id="top-balance">₹0</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="ticker">
+      <span class="ticker-dot"></span>
+      <div class="ticker-text" id="ticker-text">Welcome to Kavi Free Fire Tournaments!</div>
+    </div>
+
+    <!-- HOME PAGE -->
+    <section class="page active" id="page-home">
+      <div class="hero-banner" id="hero-banner">
+        <div class="hero-overlay">
+          <span class="hero-badge">LIVE ARENA</span>
+          <h2 class="hero-title" id="hero-title">Daily Free Fire Custom Rooms</h2>
+          <p class="hero-sub" id="hero-sub">Solo, Duo &amp; Squad matches. Instant UPI &amp; Redeem Code payouts.</p>
+          <button class="btn btn-primary btn-sm" id="hero-btn" onclick="switchTab('wallet')">Add Money &amp; Play</button>
+        </div>
+      </div>
+
+      <div class="wa-card">
+        <div class="wa-info">
+          <h4>📢 Everything Here (WhatsApp Channel)</h4>
+          <p>Official Match Results &amp; Prize Payout Proofs</p>
+        </div>
+        <div class="wa-actions">
+          <a id="home-wa-link" href="https://whatsapp.com/channel/0029VaEpOV5Chq6QhOdzyR3L" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-sm" onclick="logEvent('CHANNEL_VISIT','Opened WhatsApp Channel from Home')">Open</a>
+          <button class="btn btn-ghost btn-sm" onclick="copyChannelLink()">Copy</button>
+        </div>
+      </div>
+
+      <div class="chips" id="mode-filters">
+        <button class="chip active" onclick="setModeFilter('ALL', this)">All Matches</button>
+        <button class="chip" onclick="setModeFilter('Solo', this)">Solo</button>
+        <button class="chip" onclick="setModeFilter('Duo', this)">Duo</button>
+        <button class="chip" onclick="setModeFilter('Squad', this)">Squad</button>
+      </div>
+
+      <div id="matches-list"></div>
+    </section>
+
+    <!-- MY MATCHES PAGE -->
+    <section class="page" id="page-mymatches">
+      <div class="section-title">
+        <span>🎮 My Joined Matches</span>
+        <span class="xs muted">Room ID &amp; Password</span>
+      </div>
+      <div id="mymatches-list"></div>
+    </section>
+
+    <!-- WALLET PAGE -->
+    <section class="page" id="page-wallet">
+      <div class="card" style="background:linear-gradient(135deg,#1b2438,#131926);border-color:rgba(22,199,132,0.35);">
+        <div class="xs muted">AVAILABLE WALLET BALANCE</div>
+        <div style="font-size:32px;font-weight:900;color:var(--green);margin:4px 0 12px;" id="wallet-balance-big">₹0</div>
+        <div class="grid-2">
+          <button class="btn btn-primary" onclick="openAddMoneyModal()">+ Add Money</button>
+          <button class="btn btn-ghost" onclick="openWithdrawModal()">Withdraw</button>
+        </div>
+      </div>
+
+      <!-- Refer & Earn Box -->
+      <div class="refer-box">
+        <div style="font-size:13px;font-weight:900;">🎁 REFER &amp; EARN ₹<span id="refer-bonus-amt">5</span></div>
+        <div class="xs muted" style="margin-top:3px;">Share your code with friends and earn instant wallet bonus on signup!</div>
+        <div class="refer-code" id="my-refer-code">KAVI0000</div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:8px;">
+          <button class="btn btn-ghost btn-sm" onclick="copyReferCode()">Copy Code</button>
+          <a id="share-refer-wa" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-sm">Share on WhatsApp</a>
+        </div>
+        <div class="xs muted" style="margin-top:8px;">Total Refers: <strong id="my-refer-count" style="color:var(--text);">0</strong></div>
+      </div>
+
+      <div class="section-title"><span>📜 Transaction History</span></div>
+      <div id="wallet-tx-list"></div>
+    </section>
+
+    <!-- RESULTS & LEADERBOARD PAGE -->
+    <section class="page" id="page-results">
+      <div class="wa-card">
+        <div class="wa-info">
+          <h4>🏆 Official Results &amp; Prize Channel</h4>
+          <p>View match screenshots &amp; winner payouts</p>
+        </div>
+        <div class="wa-actions">
+          <a id="res-wa-link" href="https://whatsapp.com/channel/0029VaEpOV5Chq6QhOdzyR3L" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-sm" onclick="logEvent('CHANNEL_VISIT','Opened WhatsApp Channel from Results')">Join</a>
+          <button class="btn btn-ghost btn-sm" onclick="copyChannelLink()">Copy</button>
+        </div>
+      </div>
+
+      <div class="chips">
+        <button class="chip active" id="res-sub-matches" onclick="switchResultsSub('matches')">🏅 Completed Matches</button>
+        <button class="chip" id="res-sub-lb" onclick="switchResultsSub('leaderboard')">👑 Top 10 Leaderboard</button>
+      </div>
+
+      <div id="results-list"></div>
+      <div id="leaderboard-list" style="display:none;"></div>
+    </section>
+
+    <!-- PROFILE PAGE -->
+    <section class="page" id="page-profile">
+      <div class="card">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div class="brand-badge" style="width:52px;height:52px;font-size:22px;border-radius:14px;" id="prof-avatar">K</div>
+          <div style="flex:1;">
+            <div style="font-size:17px;font-weight:900;" id="prof-ign">Player</div>
+            <div class="xs muted">UID: <strong id="prof-uid" style="color:var(--text);">---</strong> • +91 <span id="prof-mobile">---</span></div>
+            <div class="xs muted" style="margin-top:2px;">Ref Code: <strong id="prof-refcode" style="color:var(--yellow);">---</strong> • v4.0</div>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="grid-2">
+          <div style="background:var(--bg-input);padding:10px;border-radius:10px;text-align:center;">
+            <div class="xs muted">Matches Joined</div>
+            <div style="font-size:18px;font-weight:900;margin-top:2px;" id="prof-matches">0</div>
+          </div>
+          <div style="background:var(--bg-input);padding:10px;border-radius:10px;text-align:center;">
+            <div class="xs muted">Total Won</div>
+            <div style="font-size:18px;font-weight:900;color:var(--green);margin-top:2px;" id="prof-won">₹0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Direct Button (ONLY visible for 9128990181) -->
+      <div id="prof-admin-wrap" style="display:none;margin-bottom:12px;">
+        <button class="btn btn-primary btn-block" style="background:linear-gradient(135deg,#ff3b5c,#ff7a00);" onclick="openAdminPanel()">🛡️ Open Admin Control Panel</button>
+      </div>
+
+      <div class="card">
+        <div class="section-title" style="margin-top:0;"><span>⚙️ Account &amp; Support</span></div>
+        <div class="list-row">
+          <div>
+            <div style="font-weight:700;font-size:13px;">Update Free Fire IGN / UID</div>
+            <div class="xs muted">Edit your in-game name or UID</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openEditProfileModal()">Edit</button>
+        </div>
+        <div class="list-row">
+          <div>
+            <div style="font-weight:700;font-size:13px;">Tournament Rules</div>
+            <div class="xs muted">Read fair play guidelines</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openRulesModal()">View</button>
+        </div>
+        <div class="list-row">
+          <div>
+            <div style="font-weight:700;font-size:13px;">WhatsApp Channel (Results)</div>
+            <div class="xs muted">Official Everything Here link</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <a id="prof-wa-channel" href="https://whatsapp.com/channel/0029VaEpOV5Chq6QhOdzyR3L" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-sm">Open</a>
+            <button class="btn btn-ghost btn-sm" onclick="copyChannelLink()">Copy</button>
+          </div>
+        </div>
+        <div class="list-row">
+          <div>
+            <div style="font-weight:700;font-size:13px;">WhatsApp Support / Admin</div>
+            <div class="xs muted">Contact admin for payment or help</div>
+          </div>
+          <a id="prof-wa-support" href="https://wa.me/919128990181" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Chat</a>
+        </div>
+      </div>
+
+      <button class="btn btn-red btn-block" onclick="handleLogout()">Sign Out</button>
+    </section>
+
+    <!-- Bottom Nav -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" id="nav-home" onclick="switchTab('home')"><span class="ico">🔥</span><span>Matches</span></button>
+      <button class="nav-btn" id="nav-mymatches" onclick="switchTab('mymatches')"><span class="ico">🎮</span><span>My Room</span></button>
+      <button class="nav-btn" id="nav-wallet" onclick="switchTab('wallet')"><span class="ico">💰</span><span>Wallet</span></button>
+      <button class="nav-btn" id="nav-results" onclick="switchTab('results')"><span class="ico">🏆</span><span>Ranks</span></button>
+      <button class="nav-btn" id="nav-profile" onclick="switchTab('profile')"><span class="ico">👤</span><span>Profile</span></button>
+    </nav>
+  </div>
+
+  <!-- DUO / SQUAD TEAMMATES MODAL -->
+  <div class="modal-backdrop" id="modal-team">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="team-modal-title">Enter Team Details</h3>
+        <button class="close-btn" onclick="closeModal('modal-team')">✕</button>
+      </div>
+      <form onsubmit="confirmTeamJoin(event)">
+        <input type="hidden" id="team-match-id" />
+        <div id="team-fields-wrap"></div>
+        <button type="submit" class="btn btn-primary btn-block">Confirm &amp; Join Match</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- INSTANT ALERT / ROOM ID POPUP MODAL -->
+  <div class="modal-backdrop center" id="modal-alert-popup">
+    <div class="modal-sheet" style="text-align:center;">
+      <div style="font-size:38px;margin-bottom:6px;" id="alert-pop-ico">🔔</div>
+      <h3 style="margin:0 0 8px;" id="alert-pop-title">Important Notice</h3>
+      <p class="small" style="color:#d6def0;white-space:pre-wrap;line-height:1.5;margin:0 0 16px;" id="alert-pop-body"></p>
+      <div id="alert-pop-actions"></div>
+    </div>
+  </div>
+
+  <!-- IN-APP UPDATE MODAL -->
+  <div class="modal-backdrop center" id="modal-update">
+    <div class="modal-sheet" style="text-align:center;">
+      <div style="font-size:40px;margin-bottom:6px;">🚀</div>
+      <h3 style="margin:0 0 6px;">Update Available</h3>
+      <p class="small muted" style="margin:0 0 14px;" id="update-msg">A new version of Kavi Esports is ready. Update now for the best experience.</p>
+      <a id="update-download-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-block" style="margin-bottom:8px;">Download New APK</a>
+      <button id="update-later-btn" class="btn btn-ghost btn-block btn-sm" onclick="closeModal('modal-update')">Later</button>
+    </div>
+  </div>
+
+  <!-- ADD MONEY MODAL -->
+  <div class="modal-backdrop" id="modal-addmoney">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>💳 Add Money to Wallet</h3>
+        <button class="close-btn" onclick="closeModal('modal-addmoney')">✕</button>
+      </div>
+      <div class="field">
+        <label>Enter Amount (₹)</label>
+        <input type="number" id="add-amount" class="input" min="5" value="20" oninput="updateQrPreview()" />
+      </div>
+      <div class="chips" style="margin-bottom:10px;">
+        <button class="chip" onclick="setAddAmount(10)">₹10</button>
+        <button class="chip" onclick="setAddAmount(20)">₹20</button>
+        <button class="chip" onclick="setAddAmount(50)">₹50</button>
+        <button class="chip" onclick="setAddAmount(100)">₹100</button>
+        <button class="chip" onclick="setAddAmount(200)">₹200</button>
+      </div>
+
+      <div style="text-align:center;background:var(--bg-input);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;">
+        <div class="xs muted">Scan QR &amp; Pay Exact Amount</div>
+        <div class="qr-box"><img id="upi-qr-img" src="" alt="UPI QR Code" /></div>
+        <div style="font-size:13px;font-weight:800;margin-top:4px;" id="upi-id-display">9128990181@mbk</div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:8px;">
+          <button class="btn btn-ghost btn-sm" onclick="copyUpiId()">Copy UPI ID</button>
+          <a id="upi-deep-link" href="#" class="btn btn-primary btn-sm">Pay via UPI App</a>
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <a id="wa-screenshot-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-block" onclick="logEvent('PAYMENT_SS','Clicked Send Payment Screenshot on WhatsApp')">
+          📲 Send Payment Screenshot on WhatsApp
+        </a>
+      </div>
+
+      <form onsubmit="submitDepositRequest(event)">
+        <div class="field">
+          <label>12-Digit UTR / Transaction ID</label>
+          <input type="text" id="add-utr" class="input" minlength="6" maxlength="20" placeholder="Enter UTR after payment" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Submit Deposit Request</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- WITHDRAW MODAL (UPI + GOOGLE PLAY REDEEM CODE) -->
+  <div class="modal-backdrop" id="modal-withdraw">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>🏦 Withdraw Winnings</h3>
+        <button class="close-btn" onclick="closeModal('modal-withdraw')">✕</button>
+      </div>
+
+      <div class="auth-tabs" style="margin-bottom:14px;">
+        <button type="button" class="auth-tab active" id="wd-tab-upi" onclick="switchWithdrawMethod('UPI')">UPI Transfer</button>
+        <button type="button" class="auth-tab" id="wd-tab-redeem" onclick="switchWithdrawMethod('REDEEM_CODE')">Play Redeem Code</button>
+      </div>
+
+      <form onsubmit="submitWithdrawRequest(event)">
+        <div class="field">
+          <label>Withdraw Amount (₹)</label>
+          <input type="number" id="wd-amount" class="input" min="10" placeholder="Minimum ₹10" required />
+        </div>
+
+        <div id="wd-upi-group" class="field">
+          <label>Your UPI ID (PhonePe / GPay / Paytm)</label>
+          <input type="text" id="wd-upi" class="input" placeholder="e.g. 9876543210@ybl" required />
+        </div>
+
+        <div id="wd-redeem-group" class="field" style="display:none;">
+          <label>Delivery Contact (WhatsApp / Email)</label>
+          <input type="text" id="wd-contact" class="input" placeholder="WhatsApp number or Gmail for Redeem Code" />
+          <div class="xs muted" style="margin-top:5px;">Once approved by Admin, your Google Play Redeem Code will also appear directly in your Wallet History.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Submit Withdrawal Request</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- EDIT PROFILE MODAL -->
+  <div class="modal-backdrop" id="modal-editprofile">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>✏️ Edit Free Fire Profile</h3>
+        <button class="close-btn" onclick="closeModal('modal-editprofile')">✕</button>
+      </div>
+      <form onsubmit="saveProfileEdit(event)">
+        <div class="field"><label>Free Fire IGN</label><input type="text" id="edit-ign" class="input" required /></div>
+        <div class="field"><label>Free Fire UID</label><input type="tel" id="edit-uid" class="input" inputmode="numeric" required /></div>
+        <button type="submit" class="btn btn-primary btn-block">Save Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- RULES MODAL -->
+  <div class="modal-backdrop" id="modal-rules">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>📜 Tournament Rules</h3>
+        <button class="close-btn" onclick="closeModal('modal-rules')">✕</button>
+      </div>
+      <div id="rules-content" style="white-space:pre-wrap;font-size:13px;line-height:1.6;color:#d6def0;"></div>
+    </div>
+  </div>
+
+  <!-- ADMIN PANEL OVERLAY -->
+  <div id="admin-overlay">
+    <div class="admin-inner">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-badge" style="background:linear-gradient(135deg,#ff3b5c,#ff7a00);">A</div>
+          <div>
+            <div class="brand-name">Admin Control</div>
+            <div class="brand-tag">⚡ Full Cloud Control</div>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="closeAdminPanel()">← Back to App</button>
+      </header>
+
+      <div style="padding:12px 14px 0;">
+        <div class="chips" id="admin-tabs">
+          <button class="chip active" onclick="switchAdminTab('dash', this)">Dashboard</button>
+          <button class="chip" onclick="switchAdminTab('matches', this)">Matches</button>
+          <button class="chip" onclick="switchAdminTab('payments', this)">Payments</button>
+          <button class="chip" onclick="switchAdminTab('players', this)">Players</button>
+          <button class="chip" onclick="switchAdminTab('activity', this)">Activity</button>
+          <button class="chip" onclick="switchAdminTab('customize', this)">Customize</button>
+        </div>
+      </div>
+
+      <!-- ADMIN DASHBOARD -->
+      <div class="page active" id="adm-dash">
+        <div class="stat-grid">
+          <div class="stat-box"><div class="xs muted">TOTAL PLAYERS</div><div class="stat-num" id="adm-stat-players">0</div></div>
+          <div class="stat-box"><div class="xs muted">UPCOMING MATCHES</div><div class="stat-num" id="adm-stat-matches">0</div></div>
+          <div class="stat-box"><div class="xs muted">PENDING PAYMENTS</div><div class="stat-num" style="color:var(--yellow);" id="adm-stat-pending">0</div></div>
+          <div class="stat-box"><div class="xs muted">SECURITY ALERTS</div><div class="stat-num" style="color:var(--red);" id="adm-stat-alerts">0</div></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div style="font-weight:800;font-size:14px;">🛠️ Maintenance Mode</div>
+              <div class="xs muted">Temporarily lock app for normal players</div>
+            </div>
+            <button class="btn btn-sm" id="adm-maint-btn" onclick="toggleMaintenance()">OFF</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:800;font-size:14px;margin-bottom:8px;">📢 Instant Broadcast Popup Alert</div>
+          <form onsubmit="sendBroadcastAlert(event)">
+            <div class="field"><label>Popup Title</label><input id="bc-title" class="input" placeholder="e.g. Room ID Live in 5 Min!" required /></div>
+            <div class="field"><label>Message</label><textarea id="bc-msg" class="input" rows="2" placeholder="Check My Room tab for credentials..." required></textarea></div>
+            <button type="submit" class="btn btn-primary btn-sm btn-block">🔔 Send Live Popup to All Users</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:800;font-size:14px;margin-bottom:8px;">💾 Cloud Backup</div>
+          <button class="btn btn-ghost btn-sm btn-block" onclick="exportBackup()">Download JSON Backup</button>
+        </div>
+      </div>
+
+      <!-- ADMIN MATCHES -->
+      <div class="page" id="adm-matches">
+        <div class="card">
+          <div class="section-title" style="margin-top:0;"><span>➕ Create New Match</span></div>
+          <form onsubmit="adminCreateMatch(event)">
+            <div class="field"><label>Match Title</label><input type="text" id="m-title" class="input" placeholder="e.g. Bermuda Squad Clash #1" required /></div>
+            <div class="grid-2">
+              <div class="field"><label>Mode</label><select id="m-mode" class="input"><option>Solo</option><option>Duo</option><option>Squad</option></select></div>
+              <div class="field"><label>Map</label><select id="m-map" class="input"><option>Bermuda</option><option>Purgatory</option><option>Kalahari</option><option>Alpine</option></select></div>
+            </div>
+            <div class="grid-2">
+              <div class="field"><label>Entry Fee (₹)</label><input type="number" id="m-fee" class="input" min="0" value="10" required /></div>
+              <div class="field"><label>Prize Pool (₹)</label><input type="number" id="m-prize" class="input" min="0" value="200" required /></div>
+            </div>
+            <div class="grid-2">
+              <div class="field"><label>Per Kill (₹)</label><input type="number" id="m-kill" class="input" min="0" value="5" required /></div>
+              <div class="field"><label>Max Slots</label><input type="number" id="m-slots" class="input" min="2" max="50" value="48" required /></div>
+            </div>
+            <div class="field">
+              <label>Match Start Date &amp; Time</label>
+              <input type="datetime-local" id="m-start-dt" class="input" required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Publish Match Live</button>
+          </form>
+        </div>
+
+        <div class="section-title"><span>📋 Manage Matches</span></div>
+        <div id="adm-matches-list"></div>
+      </div>
+
+      <!-- ADMIN PAYMENTS -->
+      <div class="page" id="adm-payments">
+        <div class="section-title" style="margin-top:0;"><span>💳 Deposits, UPI &amp; Redeem Withdrawals</span></div>
+        <div id="adm-payments-list"></div>
+      </div>
+
+      <!-- ADMIN PLAYERS -->
+      <div class="page" id="adm-players">
+        <div class="field"><input type="text" id="adm-player-search" class="input" placeholder="Search by Mobile, IGN, UID..." oninput="renderAdminPlayers()" /></div>
+        <div id="adm-players-list"></div>
+      </div>
+
+      <!-- ADMIN ACTIVITY -->
+      <div class="page" id="adm-activity">
+        <div class="chips">
+          <button class="chip active" id="act-filter-all" onclick="setActivityFilter('ALL')">All Activity</button>
+          <button class="chip" id="act-filter-alerts" onclick="setActivityFilter('ALERTS')">🚨 Security Alerts</button>
+        </div>
+        <div id="adm-activity-list"></div>
+      </div>
+
+      <!-- ADMIN CUSTOMIZE -->
+      <div class="page" id="adm-customize">
+        <div class="card">
+          <div class="section-title" style="margin-top:0;"><span>🎨 App, Refer &amp; Update Settings</span></div>
+          <form onsubmit="saveAdminSettings(event)">
+            <div class="field"><label>App Name</label><input type="text" id="set-appname" class="input" required /></div>
+            <div class="field">
+              <label>Accent Theme Color</label>
+              <select id="set-accent" class="input">
+                <option value="#ff5500">Fire Orange (#ff5500)</option>
+                <option value="#ff2e55">Esports Red (#ff2e55)</option>
+                <option value="#00c2ff">Cyber Cyan (#00c2ff)</option>
+                <option value="#8b5cf6">Royal Purple (#8b5cf6)</option>
+                <option value="#16c784">Emerald Green (#16c784)</option>
+                <option value="#f59e0b">Champion Gold (#f59e0b)</option>
+              </select>
+            </div>
+            <div class="field"><label>Refer &amp; Earn Bonus (₹ per friend)</label><input type="number" id="set-refer-bonus" class="input" min="0" value="5" required /></div>
+            <div class="field"><label>Banner Title</label><input type="text" id="set-btitle" class="input" required /></div>
+            <div class="field"><label>Banner Subtitle</label><input type="text" id="set-bsub" class="input" required /></div>
+            <div class="field"><label>Banner Button Text</label><input type="text" id="set-bbtn" class="input" required /></div>
+            <div class="field"><label>Banner Image URL (Optional)</label><input type="url" id="set-bimg" class="input" placeholder="https://..." /></div>
+            <div class="field"><label>Announcement Ticker</label><input type="text" id="set-ticker" class="input" required /></div>
+            <div class="field"><label>Admin UPI ID</label><input type="text" id="set-upi" class="input" required /></div>
+            <div class="field"><label>Admin WhatsApp Number (10 digits)</label><input type="tel" id="set-wa-num" class="input" maxlength="10" required /></div>
+            <div class="field"><label>WhatsApp Channel URL</label><input type="url" id="set-wa-channel" class="input" required /></div>
+            <div class="field"><label>Tournament Rules</label><textarea id="set-rules" class="input" rows="4"></textarea></div>
+
+            <div class="divider"></div>
+            <div class="section-title"><span>🚀 In-App Update Control</span></div>
+            <div class="grid-2">
+              <div class="field"><label>Latest Version (Current: 4.0)</label><input type="text" id="set-app-ver" class="input" placeholder="4.0" /></div>
+              <div class="field"><label>Force Update?</label><select id="set-force-upd" class="input"><option value="false">No</option><option value="true">Yes</option></select></div>
+            </div>
+            <div class="field"><label>New APK Download URL</label><input type="url" id="set-upd-url" class="input" placeholder="https://..." /></div>
+
+            <button type="submit" class="btn btn-primary btn-block">Save All Live to Cloud</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN MATCH ACTION MODAL -->
+  <div class="modal-backdrop" id="modal-adm-match">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="adm-m-modal-title">Manage Match</h3>
+        <button class="close-btn" onclick="closeModal('modal-adm-match')">✕</button>
+      </div>
+      <div id="adm-m-modal-body"></div>
+    </div>
+  </div>
+
+  <script>
+    const CURRENT_APP_VERSION = "4.0";
+    const ADMIN_MOBILE = "9128990181";
+    const SESSION_KEY = "kavi_cloud_session_v6";
+    const DEVICE_KEY = "kavi_cloud_device_id";
+    const SEEN_ALERT_KEY = "kavi_seen_broadcast_id";
+    const SEEN_ROOM_PREFIX = "kavi_seen_room_";
+
+    // Firebase Configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyDW2GFLYNKh7xq6usupd_uTO1xgEw0NyP4",
+      authDomain: "kavi-esports.firebaseapp.com",
+      databaseURL: "https://kavi-esports-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "kavi-esports",
+      storageBucket: "kavi-esports.firebasestorage.app",
+      messagingSenderId: "651959660200",
+      appId: "1:651959660200:web:d728db6d85b85ae3721c9d"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const rtdb = firebase.database();
+    const rootRef = rtdb.ref("kavi_esports_cloud");
+
+    let currentModeFilter = "ALL";
+    let currentActivityFilter = "ALL";
+    let currentWithdrawMethod = "UPI";
+    let currentUserMobile = null;
+    let DB = null;
+    let initialized = false;
+    let offlineGraceTimer = null;
+
+    /* STRICT ONLINE-ONLY ENGINE */
+    function updateOnlineOverlay(isOnline) {
+      const screen = document.getElementById("offline-screen");
+      const dot = document.getElementById("sync-dot");
+      const lbl = document.getElementById("sync-label");
+      if (dot) dot.classList.toggle("offline", !isOnline);
+      if (lbl) lbl.textContent = isOnline ? "Live" : "Offline";
+
+      if (!isOnline) {
+        clearTimeout(offlineGraceTimer);
+        offlineGraceTimer = setTimeout(() => {
+          if (!navigator.onLine || !window._fbConnected) {
+            document.getElementById("splash-screen").classList.add("hidden");
+            screen.classList.add("open");
+          }
+        }, 1800);
+      } else {
+        clearTimeout(offlineGraceTimer);
+        screen.classList.remove("open");
+      }
+    }
+
+    function retryConnection() {
+      if (!navigator.onLine) {
+        showNotify("Still Offline", "Please turn on Mobile Data or Wi-Fi and try again.", "err");
+        return;
+      }
+      firebase.database().goOnline();
+      showNotify("Reconnecting", "Establishing connection to live server...", "info");
+    }
+
+    window.addEventListener("offline", () => { window._fbConnected = false; updateOnlineOverlay(false); });
+    window.addEventListener("online", () => { firebase.database().goOnline(); });
+
+    rtdb.ref(".info/connected").on("value", snap => {
+      const online = snap.val() === true && navigator.onLine;
+      window._fbConnected = online;
+      updateOnlineOverlay(online);
+    });
+
+    if (!navigator.onLine) {
+      updateOnlineOverlay(false);
+    }
+
+    /* PROFESSIONAL ENGLISH NOTIFICATIONS */
+    function showNotify(title, message, type = "ok") {
+      const box = document.getElementById("notify-box");
+      const ico = document.getElementById("notify-ico");
+      document.getElementById("notify-title").textContent = title;
+      document.getElementById("notify-msg").textContent = message;
+      ico.textContent = type === "err" ? "✕" : type === "info" ? "ℹ" : "✓";
+      box.className = "show " + type;
+      clearTimeout(window._notifyTimer);
+      window._notifyTimer = setTimeout(() => { box.classList.remove("show"); }, 3400);
+    }
+    function hideNotify() {
+      document.getElementById("notify-box").classList.remove("show");
+    }
+
+    function getDeviceId() {
+      let id = localStorage.getItem(DEVICE_KEY);
+      if (!id) {
+        const rand = () => Math.random().toString(36).substring(2, 6).toUpperCase();
+        id = "DEV-" + rand() + "-" + rand();
+        localStorage.setItem(DEVICE_KEY, id);
+      }
+      return id;
+    }
+
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(880, ctx.currentTime);
+        o.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.14);
+        g.gain.setValueAtTime(0.12, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(); o.stop(ctx.currentTime + 0.35);
+      } catch (e) {}
+    }
+
+    function defaultSettings() {
+      return {
+        appName: "Kavi",
+        accent: "#ff5500",
+        referBonus: 5,
+        bannerTitle: "Daily Free Fire Custom Rooms",
+        bannerSub: "Solo, Duo & Squad matches. Instant UPI & Google Play Redeem Code payouts.",
+        bannerBtn: "Add Money & Play",
+        bannerImg: "",
+        ticker: "🔥 Welcome to Kavi Esports! Send payment screenshot on WhatsApp for instant wallet top-up.",
+        upiId: "9128990181@mbk",
+        waNumber: "9128990181",
+        waChannel: "https://whatsapp.com/channel/0029VaEpOV5Chq6QhOdzyR3L",
+        maintenance: false,
+        latestVersion: "4.0",
+        forceUpdate: false,
+        updateUrl: "",
+        rules: "1. Room ID & Password will be published 10 minutes before match start in the My Room tab.\n2. Hacking, teaming, or panel usage will result in a permanent account ban without refund.\n3. Always keep your exact Free Fire IGN & UID updated in your profile.\n4. All match results and prize proofs are posted on our official WhatsApp Channel."
+      };
+    }
+
+    function normalizeDB(raw) {
+      const base = {
+        settings: defaultSettings(),
+        users: {}, matches: {}, transactions: {}, activity: {}, broadcast: null
+      };
+      if (!raw || typeof raw !== "object") return base;
+      base.settings = Object.assign(defaultSettings(), raw.settings || {});
+      base.users = raw.users && typeof raw.users === "object" ? raw.users : {};
+      base.matches = raw.matches && typeof raw.matches === "object" ? raw.matches : {};
+      base.transactions = raw.transactions && typeof raw.transactions === "object" ? raw.transactions : {};
+      base.activity = raw.activity && typeof raw.activity === "object" ? raw.activity : {};
+      base.broadcast = raw.broadcast || null;
+      return base;
+    }
+
+    // Real-time listener
+    rootRef.on("value", snap => {
+      const val = snap.val();
+      if (!val || !val.settings) {
+        const seed = normalizeDB(null);
+        const m1Id = "M" + Date.now();
+        seed.matches[m1Id] = {
+          id: m1Id, title: "Bermuda Solo Rush #1", mode: "Solo", map: "Bermuda",
+          fee: 10, prize: 250, perKill: 5, maxSlots: 48,
+          startTs: Date.now() + 3600 * 1000 * 3, time: "Today • 8:00 PM",
+          status: "UPCOMING", roomId: "", roomPass: "", players: {}, winner: null, createdAt: Date.now()
+        };
+        rootRef.set(seed);
+        DB = seed;
+      } else {
+        DB = normalizeDB(val);
+      }
+
+      if (!initialized) {
+        initialized = true;
+        document.getElementById("splash-screen").classList.add("hidden");
+        const savedSession = localStorage.getItem(SESSION_KEY);
+        if (savedSession && DB.users[savedSession]) {
+          currentUserMobile = savedSession;
+          enterApp();
+        } else {
+          document.getElementById("auth-screen").classList.add("active");
+        }
+      } else if (currentUserMobile) {
+        if (!DB.users[currentUserMobile]) {
+          handleLogout();
+          return;
+        }
+        applyThemeAndSettings(DB);
+        renderAll();
+        checkInstantPopups();
+        if (document.getElementById("admin-overlay").classList.contains("open")) {
+          renderAdminAll();
+        }
+      }
+    });
+
+    // Live countdown ticker
+    setInterval(() => {
+      document.querySelectorAll("[data-countdown]").forEach(el => {
+        const target = Number(el.getAttribute("data-countdown"));
+        if (!target) return;
+        const diff = target - Date.now();
+        if (diff <= 0) {
+          el.textContent = "🔴 Registration Closed";
+        } else {
+          const hrs = Math.floor(diff / 3600000);
+          const mins = Math.floor((diff % 3600000) / 60000);
+          const secs = Math.floor((diff % 60000) / 1000);
+          el.textContent = `⏳ Starts in ${hrs}h ${mins}m ${secs}s`;
+        }
+      });
+    }, 1000);
+
+    function checkInstantPopups() {
+      if (!DB || !currentUserMobile) return;
+      const s = DB.settings;
+
+      if (s.latestVersion && s.latestVersion !== CURRENT_APP_VERSION && s.updateUrl && currentUserMobile !== ADMIN_MOBILE) {
+        document.getElementById("update-download-link").href = s.updateUrl;
+        document.getElementById("update-msg").textContent = `Version ${s.latestVersion} is now available. Please update the app to continue.`;
+        document.getElementById("update-later-btn").style.display = s.forceUpdate ? "none" : "block";
+        document.getElementById("modal-update").classList.add("open");
+      }
+
+      if (DB.broadcast && DB.broadcast.id) {
+        const seenId = localStorage.getItem(SEEN_ALERT_KEY);
+        if (seenId !== DB.broadcast.id) {
+          localStorage.setItem(SEEN_ALERT_KEY, DB.broadcast.id);
+          playChime();
+          showInstantPopup("📢", DB.broadcast.title || "Admin Announcement", DB.broadcast.message || "", [
+            { label: "Acknowledge", cls: "btn-primary", fn: "closeModal('modal-alert-popup')" }
+          ]);
+          return;
+        }
+      }
+
+      const joinedMatches = getMatchesList().filter(m =>
+        m.status === "UPCOMING" && m.roomId && getMatchPlayersList(m).some(p => p.mobile === currentUserMobile)
+      );
+      for (const m of joinedMatches) {
+        const key = SEEN_ROOM_PREFIX + m.id;
+        const val = m.roomId + "|" + (m.roomPass || "");
+        if (localStorage.getItem(key) !== val) {
+          localStorage.setItem(key, val);
+          playChime();
+          showInstantPopup("🔑", "Room Credentials Live", `Match: ${m.title}\nRoom ID: ${m.roomId}\nPassword: ${m.roomPass || 'None'}\n\nPlease join the custom room promptly.`, [
+            { label: "Copy Room ID", cls: "btn-green", fn: `copyText('${escapeHtml(m.roomId)}','Room ID Copied','Room ID copied to clipboard.');closeModal('modal-alert-popup')` },
+            { label: "Close", cls: "btn-ghost", fn: "closeModal('modal-alert-popup')" }
+          ]);
+          break;
+        }
+      }
+    }
+
+    function showInstantPopup(ico, title, body, buttons) {
+      document.getElementById("alert-pop-ico").textContent = ico;
+      document.getElementById("alert-pop-title").textContent = title;
+      document.getElementById("alert-pop-body").textContent = body;
+      document.getElementById("alert-pop-actions").innerHTML = buttons.map(b =>
+        `<button class="btn ${b.cls} btn-block" style="margin-bottom:8px;" onclick="${b.fn}">${b.label}</button>`
+      ).join("");
+      document.getElementById("modal-alert-popup").classList.add("open");
+    }
+
+    function copyText(text, title = "Copied", msg = "Copied to clipboard.") {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showNotify(title, msg, "ok")).catch(() => fallbackCopy(text, title, msg));
+      } else { fallbackCopy(text, title, msg); }
+    }
+
+    function fallbackCopy(text, title, msg) {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove(); showNotify(title, msg, "ok");
+    }
+
+    function isValidIndianMobile(num) {
+      if (!/^[6-9]\d{9}$/.test(num)) return false;
+      if (/^(\d)\1{9}$/.test(num)) return false;
+      const fakes = ["9876543210", "9123456789", "8765432109", "7654321098", "6543210987"];
+      return !fakes.includes(num);
+    }
+
+    function formatWaNumber(num) {
+      const clean = String(num || "").replace(/\D/g, "");
+      return clean.length === 10 ? "91" + clean : clean;
+    }
+
+    function makeReferCode(mobile) {
+      return "KAVI" + String(mobile).slice(-4);
+    }
+
+    function logEvent(type, detail, mobileOverride = null, isAlert = false) {
+      const id = "ACT_" + Date.now() + "_" + Math.floor(Math.random() * 999);
+      rootRef.child(`activity/${id}`).set({
+        id, type, detail,
+        mobile: mobileOverride || currentUserMobile || "GUEST",
+        deviceId: getDeviceId(),
+        isAlert, ts: Date.now(),
+        time: new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+      });
+    }
+
+    function getMatchPlayersList(m) {
+      if (!m || !m.players) return [];
+      return Array.isArray(m.players) ? m.players.filter(Boolean) : Object.values(m.players);
+    }
+    function getMatchesList() {
+      return DB && DB.matches ? Object.values(DB.matches).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : [];
+    }
+    function getTransactionsList() {
+      return DB && DB.transactions ? Object.values(DB.transactions).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : [];
+    }
+    function getActivityList() {
+      return DB && DB.activity ? Object.values(DB.activity).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : [];
+    }
+
+    /* AUTH */
+    function switchAuthTab(tab) {
+      document.getElementById("tab-login").classList.toggle("active", tab === "login");
+      document.getElementById("tab-register").classList.toggle("active", tab === "register");
+      document.getElementById("login-form").style.display = tab === "login" ? "block" : "none";
+      document.getElementById("register-form").style.display = tab === "register" ? "block" : "none";
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      if (!navigator.onLine) return updateOnlineOverlay(false);
+      const btn = document.getElementById("reg-submit-btn");
+      const mobile = document.getElementById("reg-mobile").value.trim();
+      const pass = document.getElementById("reg-pass").value.trim();
+      const ign = document.getElementById("reg-ign").value.trim();
+      const uid = document.getElementById("reg-uid").value.trim();
+      const refInput = (document.getElementById("reg-ref").value || "").trim().toUpperCase();
+
+      if (!isValidIndianMobile(mobile)) return showNotify("Invalid Mobile Number", "Please enter a valid 10-digit Indian mobile number.", "err");
+      if (pass.length < 4) return showNotify("Weak Password", "Password must be at least 4 characters long.", "err");
+      if (!/^\d{5,15}$/.test(uid)) return showNotify("Invalid UID", "Please enter a valid numeric Free Fire UID.", "err");
+
+      btn.disabled = true; btn.textContent = "Creating Account...";
+      try {
+        const snap = await rootRef.child(`users/${mobile}`).once("value");
+        if (snap.exists()) {
+          btn.disabled = false; btn.textContent = "Create Cloud Account";
+          return showNotify("Account Already Exists", "This mobile number is already registered. Please sign in.", "err");
+        }
+
+        const devId = getDeviceId();
+        const myRefCode = makeReferCode(mobile);
+        let referredBy = "";
+
+        if (refInput && DB && DB.users) {
+          const referrer = Object.values(DB.users).find(u => (u.referCode || makeReferCode(u.mobile)) === refInput && u.mobile !== mobile);
+          if (referrer) {
+            referredBy = referrer.mobile;
+            const bonus = Number(DB.settings.referBonus) || 0;
+            if (bonus > 0) {
+              await rootRef.child(`users/${referrer.mobile}`).update({
+                wallet: (referrer.wallet || 0) + bonus,
+                referCount: (referrer.referCount || 0) + 1
+              });
+              const txId = "REF_" + Date.now();
+              await rootRef.child(`transactions/${txId}`).set({
+                id: txId, mobile: referrer.mobile, ign: referrer.ign,
+                type: "REFER", amount: bonus, status: "APPROVED",
+                note: `Referral Bonus (${ign})`, ts: Date.now(),
+                time: new Date().toLocaleString("en-IN")
+              });
+            }
+          }
+        }
+
+        await rootRef.child(`users/${mobile}`).set({
+          mobile, password: pass, ign, uid,
+          wallet: 0, totalWon: 0, blocked: false,
+          referCode: myRefCode, referCount: 0, referredBy,
+          deviceId: devId, lastDeviceId: devId,
+          createdAt: new Date().toLocaleString("en-IN")
+        });
+
+        currentUserMobile = mobile;
+        localStorage.setItem(SESSION_KEY, mobile);
+        logEvent("REGISTER", `New account (${ign} • UID: ${uid})${referredBy ? ' • Ref by ' + referredBy : ''}`, mobile, false);
+        showNotify("Account Created", "Welcome to Kavi Esports. Your profile is synced to the cloud.", "ok");
+        enterApp();
+      } catch (err) {
+        showNotify("Connection Error", "Unable to reach server. Please check your internet.", "err");
+      } finally {
+        btn.disabled = false; btn.textContent = "Create Cloud Account";
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      if (!navigator.onLine) return updateOnlineOverlay(false);
+      const btn = document.getElementById("login-submit-btn");
+      const mobile = document.getElementById("login-mobile").value.trim();
+      const pass = document.getElementById("login-pass").value.trim();
+      if (!isValidIndianMobile(mobile)) return showNotify("Invalid Mobile Number", "Please enter a valid 10-digit Indian mobile number.", "err");
+
+      btn.disabled = true; btn.textContent = "Authenticating...";
+      try {
+        const snap = await rootRef.child(`users/${mobile}`).once("value");
+        const user = snap.val();
+        if (!user) {
+          btn.disabled = false; btn.textContent = "Sign In to Arena";
+          return showNotify("Account Not Found", "No account exists with this number. Please create a new account.", "err");
+        }
+        if (user.blocked && mobile !== ADMIN_MOBILE) {
+          logEvent("SECURITY_ALERT", "Blocked user attempted login", mobile, true);
+          btn.disabled = false; btn.textContent = "Sign In to Arena";
+          return showNotify("Account Suspended", "Your account has been restricted by the administrator.", "err");
+        }
+        if (user.password !== pass) {
+          logEvent("WRONG_PASSWORD", `Wrong password attempt from ${getDeviceId()}`, mobile, true);
+          btn.disabled = false; btn.textContent = "Sign In to Arena";
+          return showNotify("Authentication Failed", "Incorrect password. This login attempt has been logged.", "err");
+        }
+
+        const devId = getDeviceId();
+        if (user.deviceId && user.deviceId !== devId) {
+          logEvent("NEW_DEVICE_LOGIN", `New device ${devId} (Original: ${user.deviceId})`, mobile, true);
+        } else {
+          logEvent("LOGIN", `Logged in (${user.ign})`, mobile, false);
+        }
+        await rootRef.child(`users/${mobile}`).update({ lastDeviceId: devId });
+
+        currentUserMobile = mobile;
+        localStorage.setItem(SESSION_KEY, mobile);
+        showNotify("Welcome Back", `Signed in as ${user.ign}.`, "ok");
+        enterApp();
+      } catch (err) {
+        showNotify("Connection Error", "Unable to verify credentials. Please try again.", "err");
+      } finally {
+        btn.disabled = false; btn.textContent = "Sign In to Arena";
+      }
+    }
+
+    function handleLogout() {
+      if (currentUserMobile) logEvent("LOGOUT", "User signed out");
+      localStorage.removeItem(SESSION_KEY);
+      currentUserMobile = null;
+      document.getElementById("main-app").style.display = "none";
+      document.getElementById("admin-overlay").classList.remove("open");
+      document.getElementById("maintenance-screen").classList.remove("open");
+      document.getElementById("auth-screen").classList.add("active");
+      showNotify("Signed Out", "You have been safely logged out.", "info");
+    }
+
+    /* MAIN APP */
+    function enterApp() {
+      const user = DB && DB.users[currentUserMobile];
+      if (!user) return handleLogout();
+      if (user.blocked && currentUserMobile !== ADMIN_MOBILE) {
+        handleLogout(); return showNotify("Account Suspended", "Your account has been restricted by the administrator.", "err");
+      }
+      document.getElementById("auth-screen").classList.remove("active");
+      document.getElementById("main-app").style.display = "block";
+      applyThemeAndSettings(DB);
+      renderAll();
+      checkInstantPopups();
+    }
+
+    function applyThemeAndSettings(db) {
+      const s = db.settings || defaultSettings();
+      document.documentElement.style.setProperty("--accent", s.accent || "#ff5500");
+      document.getElementById("top-app-name").textContent = s.appName || "Kavi";
+      document.getElementById("ticker-text").textContent = s.ticker || "";
+      document.getElementById("hero-title").textContent = s.bannerTitle || "";
+      document.getElementById("hero-sub").textContent = s.bannerSub || "";
+      document.getElementById("hero-btn").textContent = s.bannerBtn || "Add Money & Play";
+      document.getElementById("refer-bonus-amt").textContent = s.referBonus ?? 5;
+
+      const hero = document.getElementById("hero-banner");
+      if (s.bannerImg && s.bannerImg.trim()) {
+        hero.style.backgroundImage = `url('${s.bannerImg.trim()}')`;
+        hero.classList.add("has-img");
+      } else {
+        hero.style.backgroundImage = "";
+        hero.classList.remove("has-img");
+      }
+
+      const waChan = s.waChannel || "https://whatsapp.com/channel/0029VaEpOV5Chq6QhOdzyR3L";
+      const waSupport = "https://wa.me/" + formatWaNumber(s.waNumber || ADMIN_MOBILE);
+      ["home-wa-link", "res-wa-link", "prof-wa-channel", "maint-wa-link"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.href = waChan;
+      });
+      const sup = document.getElementById("prof-wa-support");
+      if (sup) sup.href = waSupport;
+
+      const isAdmin = currentUserMobile === ADMIN_MOBILE;
+      document.getElementById("top-admin-btn").style.display = isAdmin ? "inline-block" : "none";
+      document.getElementById("prof-admin-wrap").style.display = isAdmin ? "block" : "none";
+
+      const maint = document.getElementById("maintenance-screen");
+      if (s.maintenance && !isAdmin) maint.classList.add("open");
+      else maint.classList.remove("open");
+    }
+
+    function renderAll() {
+      if (!DB || !currentUserMobile) return;
+      const user = DB.users[currentUserMobile];
+      if (!user) return;
+
+      document.getElementById("top-balance").textContent = "₹" + (user.wallet || 0);
+      document.getElementById("wallet-balance-big").textContent = "₹" + (user.wallet || 0);
+
+      const refCode = user.referCode || makeReferCode(user.mobile);
+      document.getElementById("my-refer-code").textContent = refCode;
+      document.getElementById("my-refer-count").textContent = user.referCount || 0;
+      const refShareMsg = `🔥 Join Kavi Free Fire Tournaments and win daily cash & Google Play Redeem Codes!\n\nUse my Referral Code: *${refCode}*\nOfficial Channel: ${DB.settings.waChannel}`;
+      document.getElementById("share-refer-wa").href = `https://wa.me/?text=${encodeURIComponent(refShareMsg)}`;
+
+      renderMatches(user);
+      renderMyMatches(user);
+      renderWallet(user);
+      renderResults();
+      renderLeaderboard();
+      renderProfile(user);
+    }
+
+    function copyReferCode() {
+      const user = DB.users[currentUserMobile];
+      copyText(user.referCode || makeReferCode(user.mobile), "Referral Code Copied", "Share this code with your friends to earn rewards.");
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll("#main-app .page").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".bottom-nav .nav-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("page-" + tab).classList.add("active");
+      document.getElementById("nav-" + tab).classList.add("active");
+      renderAll();
+    }
+
+    function setModeFilter(mode, btn) {
+      currentModeFilter = mode;
+      document.querySelectorAll("#mode-filters .chip").forEach(c => c.classList.remove("active"));
+      btn.classList.add("active");
+      renderAll();
+    }
+
+    function switchResultsSub(sub) {
+      document.getElementById("res-sub-matches").classList.toggle("active", sub === "matches");
+      document.getElementById("res-sub-lb").classList.toggle("active", sub === "leaderboard");
+      document.getElementById("results-list").style.display = sub === "matches" ? "block" : "none";
+      document.getElementById("leaderboard-list").style.display = sub === "leaderboard" ? "block" : "none";
+    }
+
+    function renderMatches(user) {
+      const wrap = document.getElementById("matches-list");
+      const list = getMatchesList().filter(m => m.status === "UPCOMING" && (currentModeFilter === "ALL" || m.mode === currentModeFilter));
+      if (!list.length) {
+        wrap.innerHTML = `<div class="empty-state">No upcoming matches right now. Please check back shortly.</div>`;
+        return;
+      }
+      wrap.innerHTML = list.map(m => {
+        const players = getMatchPlayersList(m);
+        const joined = players.some(p => p.mobile === user.mobile);
+        const full = players.length >= m.maxSlots;
+        const expired = m.startTs && Date.now() >= m.startTs;
+        const pct = Math.min(100, Math.round((players.length / m.maxSlots) * 100));
+        return `
+          <div class="match-card">
+            <div class="match-top">
+              <div>
+                <h3 class="match-title">${escapeHtml(m.title)}</h3>
+                <div class="match-meta">🗺️ ${escapeHtml(m.map)} • ⏰ ${escapeHtml(m.time)}</div>
+                ${m.startTs ? `<div class="countdown-pill" data-countdown="${m.startTs}">⏳ Calculating...</div>` : ''}
+              </div>
+              <span class="badge badge-accent">${escapeHtml(m.mode)}</span>
+            </div>
+            <div class="match-grid">
+              <div><div class="mg-label">Prize Pool</div><div class="mg-val" style="color:var(--green);">₹${m.prize}</div></div>
+              <div><div class="mg-label">Per Kill</div><div class="mg-val">₹${m.perKill}</div></div>
+              <div><div class="mg-label">Entry Fee</div><div class="mg-val" style="color:var(--yellow);">${m.fee === 0 ? 'FREE' : '₹' + m.fee}</div></div>
+            </div>
+            <div class="progress-wrap">
+              <div class="progress-top">
+                <span>${players.length} / ${m.maxSlots} Joined</span>
+                <span>${Math.max(0, m.maxSlots - players.length)} Slots Left</span>
+              </div>
+              <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+            </div>
+            ${joined
+              ? `<button class="btn btn-green btn-block" onclick="switchTab('mymatches')">✓ Joined — View Room ID</button>`
+              : (full || expired)
+                ? `<button class="btn btn-ghost btn-block" disabled>${full ? 'Match Full' : 'Registration Closed'}</button>`
+                : `<button class="btn btn-primary btn-block" onclick="initiateJoinMatch('${m.id}')">Join ${escapeHtml(m.mode)} (${m.fee === 0 ? 'FREE' : '₹' + m.fee})</button>`
+            }
+          </div>`;
+      }).join("");
+    }
+
+    function initiateJoinMatch(matchId) {
+      const user = DB.users[currentUserMobile];
+      const match = DB.matches[matchId];
+      if (!match || match.status !== "UPCOMING") return showNotify("Match Unavailable", "This tournament is no longer open for registration.", "err");
+      if (match.startTs && Date.now() >= match.startTs) return showNotify("Registration Closed", "The entry window for this match has ended.", "err");
+      const players = getMatchPlayersList(match);
+      if (players.some(p => p.mobile === user.mobile)) return showNotify("Already Registered", "You have already joined this match.", "info");
+      if (players.length >= match.maxSlots) return showNotify("Slots Full", "All slots for this match have been filled.", "err");
+
+      if ((user.wallet || 0) < match.fee) {
+        const need = match.fee - (user.wallet || 0);
+        showNotify("Insufficient Balance", `Please add ₹${need} more to your wallet to join this match.`, "err");
+        openAddMoneyModal(match.fee);
+        return;
+      }
+
+      if (match.mode === "Duo" || match.mode === "Squad") {
+        const extra = match.mode === "Duo" ? 1 : 3;
+        document.getElementById("team-match-id").value = matchId;
+        document.getElementById("team-modal-title").textContent = `${match.mode} Teammates Details`;
+        let html = `<div class="xs muted" style="margin-bottom:10px;">Leader: <strong>${escapeHtml(user.ign)}</strong> (${escapeHtml(user.uid)})</div>`;
+        for (let i = 1; i <= extra; i++) {
+          html += `
+            <div class="grid-2">
+              <div class="field"><label>Player ${i + 1} IGN</label><input class="input tm-ign" placeholder="Teammate ${i} Name" required /></div>
+              <div class="field"><label>Player ${i + 1} UID</label><input type="tel" class="input tm-uid" inputmode="numeric" placeholder="UID" required /></div>
+            </div>`;
+        }
+        document.getElementById("team-fields-wrap").innerHTML = html;
+        document.getElementById("modal-team").classList.add("open");
+      } else {
+        executeJoinMatch(matchId, []);
+      }
+    }
+
+    function confirmTeamJoin(e) {
+      e.preventDefault();
+      const matchId = document.getElementById("team-match-id").value;
+      const igns = Array.from(document.querySelectorAll(".tm-ign")).map(x => x.value.trim());
+      const uids = Array.from(document.querySelectorAll(".tm-uid")).map(x => x.value.trim());
+      const teammates = igns.map((ign, idx) => ({ ign, uid: uids[idx] }));
+      closeModal("modal-team");
+      executeJoinMatch(matchId, teammates);
+    }
+
+    async function executeJoinMatch(matchId, teammates) {
+      const user = DB.users[currentUserMobile];
+      const match = DB.matches[matchId];
+      if (!match || (user.wallet || 0) < match.fee) return showNotify("Insufficient Balance", "Please add funds to your wallet first.", "err");
+
+      try {
+        await rootRef.child(`users/${user.mobile}`).update({ wallet: (user.wallet || 0) - match.fee });
+        await rootRef.child(`matches/${matchId}/players/${user.mobile}`).set({
+          mobile: user.mobile, ign: user.ign, uid: user.uid,
+          teammates: teammates || [],
+          joinedAt: new Date().toLocaleString("en-IN")
+        });
+
+        if (match.fee > 0) {
+          const txId = "TX_" + Date.now();
+          await rootRef.child(`transactions/${txId}`).set({
+            id: txId, mobile: user.mobile, ign: user.ign,
+            type: "ENTRY", amount: match.fee, status: "APPROVED",
+            note: "Joined " + match.title, ts: Date.now(),
+            time: new Date().toLocaleString("en-IN")
+          });
+        }
+        logEvent("MATCH_JOIN", `Joined ${match.title} (${match.mode} • ₹${match.fee})`);
+        showNotify("Match Joined", "You are registered. Room credentials will pop up before match start.", "ok");
+      } catch (err) {
+        showNotify("Action Failed", "Could not complete registration. Check your internet.", "err");
+      }
+    }
+
+    function renderMyMatches(user) {
+      const wrap = document.getElementById("mymatches-list");
+      const list = getMatchesList().filter(m => getMatchPlayersList(m).some(p => p.mobile === user.mobile));
+      if (!list.length) { wrap.innerHTML = `<div class="empty-state">You have not joined any matches yet.</div>`; return; }
+      wrap.innerHTML = list.map(m => {
+        const myEntry = getMatchPlayersList(m).find(p => p.mobile === user.mobile);
+        const tmHtml = myEntry && myEntry.teammates && myEntry.teammates.length
+          ? `<div class="xs muted" style="margin-top:6px;">👥 Team: ${myEntry.teammates.map(t => `${escapeHtml(t.ign)} (${escapeHtml(t.uid)})`).join(", ")}</div>` : "";
+        return `
+          <div class="match-card">
+            <div class="match-top">
+              <div>
+                <h3 class="match-title">${escapeHtml(m.title)}</h3>
+                <div class="match-meta">${escapeHtml(m.mode)} • ${escapeHtml(m.map)} • ${escapeHtml(m.time)}</div>
+                ${tmHtml}
+              </div>
+              <span class="badge ${m.status === 'UPCOMING' ? 'badge-green' : 'badge-blue'}">${m.status}</span>
+            </div>
+            ${m.roomId ? `
+              <div class="room-box">
+                <div>
+                  <div class="xs muted">ROOM ID &amp; PASSWORD</div>
+                  <div style="font-size:14px;font-weight:900;margin-top:2px;">ID: ${escapeHtml(m.roomId)} • Pass: ${escapeHtml(m.roomPass || 'None')}</div>
+                </div>
+                <button class="btn btn-green btn-sm" onclick="copyText('${escapeHtml(m.roomId)}', 'Room ID Copied', 'Paste this Room ID in Free Fire Custom Room.')">Copy ID</button>
+              </div>
+            ` : `<div class="xs muted" style="background:var(--bg-input);padding:9px;border-radius:8px;">⏳ Room ID &amp; Password will be published 10 minutes before match start.</div>`}
+          </div>`;
+      }).join("");
+    }
+
+    /* WALLET & WITHDRAW (UPI + GOOGLE PLAY REDEEM CODE) */
+    function openAddMoneyModal(prefill) {
+      if (prefill) document.getElementById("add-amount").value = prefill;
+      document.getElementById("modal-addmoney").classList.add("open");
+      updateQrPreview();
+    }
+    function setAddAmount(val) { document.getElementById("add-amount").value = val; updateQrPreview(); }
+
+    function updateQrPreview() {
+      const user = DB.users[currentUserMobile];
+      const amt = Math.max(1, Number(document.getElementById("add-amount").value) || 20);
+      const upi = DB.settings.upiId || "9128990181@mbk";
+      const waNum = formatWaNumber(DB.settings.waNumber || ADMIN_MOBILE);
+      const upiUri = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(DB.settings.appName || "Kavi")}&am=${amt}&cu=INR&tn=${encodeURIComponent("Kavi Wallet " + user.mobile)}`;
+      document.getElementById("upi-qr-img").src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}`;
+      document.getElementById("upi-id-display").textContent = upi;
+      document.getElementById("upi-deep-link").href = upiUri;
+      const msg = `Hello Admin, I have paid ₹${amt} for Kavi Wallet.\n\nIGN: ${user.ign}\nUID: ${user.uid}\nMobile: ${user.mobile}\nAmount: ₹${amt}\n\n(Attaching payment screenshot)`;
+      document.getElementById("wa-screenshot-btn").href = `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
+    }
+    function copyUpiId() { copyText(DB.settings.upiId || "9128990181@mbk", "UPI ID Copied", "Use this UPI ID to complete your payment."); }
+
+    async function submitDepositRequest(e) {
+      e.preventDefault();
+      const amt = Number(document.getElementById("add-amount").value);
+      const utr = document.getElementById("add-utr").value.trim();
+      if (!amt || amt < 5) return showNotify("Minimum Deposit", "Minimum deposit amount is ₹5.", "err");
+      const user = DB.users[currentUserMobile];
+      const txId = "DEP_" + Date.now();
+      await rootRef.child(`transactions/${txId}`).set({
+        id: txId, mobile: user.mobile, ign: user.ign,
+        type: "DEPOSIT", amount: amt, utr, status: "PENDING",
+        note: "UPI Deposit • UTR: " + utr, ts: Date.now(),
+        time: new Date().toLocaleString("en-IN")
+      });
+      logEvent("DEPOSIT_REQ", `Requested ₹${amt} deposit (UTR: ${utr})`);
+      document.getElementById("add-utr").value = "";
+      closeModal("modal-addmoney");
+      showNotify("Deposit Submitted", "Your request is under review. Balance will update upon admin approval.", "ok");
+    }
+
+    function openWithdrawModal() {
+      const user = DB.users[currentUserMobile];
+      document.getElementById("wd-contact").value = user.mobile;
+      switchWithdrawMethod("UPI");
+      document.getElementById("modal-withdraw").classList.add("open");
+    }
+
+    function switchWithdrawMethod(method) {
+      currentWithdrawMethod = method;
+      document.getElementById("wd-tab-upi").classList.toggle("active", method === "UPI");
+      document.getElementById("wd-tab-redeem").classList.toggle("active", method === "REDEEM_CODE");
+      document.getElementById("wd-upi-group").style.display = method === "UPI" ? "block" : "none";
+      document.getElementById("wd-redeem-group").style.display = method === "REDEEM_CODE" ? "block" : "none";
+      document.getElementById("wd-upi").required = (method === "UPI");
+      document.getElementById("wd-contact").required = (method === "REDEEM_CODE");
+    }
+
+    async function submitWithdrawRequest(e) {
+      e.preventDefault();
+      const amt = Number(document.getElementById("wd-amount").value);
+      const user = DB.users[currentUserMobile];
+      if (!amt || amt < 10) return showNotify("Minimum Withdrawal", "Minimum withdrawal amount is ₹10.", "err");
+      if ((user.wallet || 0) < amt) return showNotify("Insufficient Balance", "You do not have enough balance for this withdrawal.", "err");
+
+      let note = "";
+      let dest = "";
+      if (currentWithdrawMethod === "UPI") {
+        dest = document.getElementById("wd-upi").value.trim();
+        note = "UPI Withdraw • " + dest;
+      } else {
+        dest = document.getElementById("wd-contact").value.trim() || user.mobile;
+        note = "Google Play Redeem Code • " + dest;
+      }
+
+      const txId = "WD_" + Date.now();
+      await rootRef.child(`users/${user.mobile}`).update({ wallet: (user.wallet || 0) - amt });
+      await rootRef.child(`transactions/${txId}`).set({
+        id: txId, mobile: user.mobile, ign: user.ign,
+        type: "WITHDRAW",
+        method: currentWithdrawMethod,
+        amount: amt,
+        dest,
+        redeemCode: "",
+        status: "PENDING",
+        note, ts: Date.now(),
+        time: new Date().toLocaleString("en-IN")
+      });
+      logEvent("WITHDRAW_REQ", `${currentWithdrawMethod} Withdraw ₹${amt} (${dest})`);
+      document.getElementById("wd-amount").value = "";
+      document.getElementById("wd-upi").value = "";
+      closeModal("modal-withdraw");
+      showNotify("Withdrawal Requested", `Your ${currentWithdrawMethod === 'UPI' ? 'UPI' : 'Google Play Redeem Code'} request for ₹${amt} has been submitted.`, "ok");
+    }
+
+    function renderWallet(user) {
+      const wrap = document.getElementById("wallet-tx-list");
+      const list = getTransactionsList().filter(t => t.mobile === user.mobile);
+      if (!list.length) { wrap.innerHTML = `<div class="empty-state">No transactions recorded yet.</div>`; return; }
+      wrap.innerHTML = list.map(t => {
+        const isPlus = ["DEPOSIT", "PRIZE", "ADMIN_ADD", "REFER"].includes(t.type);
+        const badgeCls = t.status === "APPROVED" ? "badge-green" : t.status === "REJECTED" ? "badge-red" : "badge-yellow";
+        return `
+          <div class="card" style="padding:11px 13px;margin-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-weight:800;font-size:13px;">${escapeHtml(t.note)}</div>
+                <div class="xs muted">${escapeHtml(t.time)}</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-weight:900;font-size:14px;color:${isPlus ? 'var(--green)' : 'var(--red)'};">${isPlus ? '+' : '-'}₹${t.amount}</div>
+                <span class="badge ${badgeCls}">${t.status}</span>
+              </div>
+            </div>
+            ${t.redeemCode ? `
+              <div class="redeem-box">
+                <div>
+                  <div class="xs muted">GOOGLE PLAY REDEEM CODE</div>
+                  <div style="font-size:13px;font-weight:900;color:#93c5fd;letter-spacing:1px;">${escapeHtml(t.redeemCode)}</div>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="copyText('${escapeHtml(t.redeemCode)}', 'Redeem Code Copied', 'Redeem this code in Google Play Store.')">Copy</button>
+              </div>
+            ` : ''}
+          </div>`;
+      }).join("");
+    }
+
+    function renderResults() {
+      const wrap = document.getElementById("results-list");
+      const list = getMatchesList().filter(m => m.status === "COMPLETED");
+      if (!list.length) { wrap.innerHTML = `<div class="empty-state">No completed matches yet.</div>`; return; }
+      wrap.innerHTML = list.map(m => `
+        <div class="match-card">
+          <div class="match-top">
+            <div><h3 class="match-title">${escapeHtml(m.title)}</h3><div class="match-meta">${escapeHtml(m.mode)} • ${escapeHtml(m.map)} • ${escapeHtml(m.time)}</div></div>
+            <span class="badge badge-green">COMPLETED</span>
+          </div>
+          <div style="background:rgba(22,199,132,0.1);border:1px solid rgba(22,199,132,0.3);border-radius:10px;padding:10px;">
+            <div class="xs muted">🏆 MATCH WINNER</div>
+            <div style="font-size:15px;font-weight:900;margin-top:2px;">${escapeHtml(m.winner?.ign || 'Declared')} (UID: ${escapeHtml(m.winner?.uid || '-')})</div>
+            <div class="xs" style="color:var(--green);margin-top:2px;">Prize Credited: ₹${m.winner?.prize || m.prize}</div>
+          </div>
+        </div>`).join("");
+    }
+
+    function renderLeaderboard() {
+      const wrap = document.getElementById("leaderboard-list");
+      const top = Object.values(DB.users || {})
+        .filter(u => (u.totalWon || 0) > 0)
+        .sort((a, b) => (b.totalWon || 0) - (a.totalWon || 0))
+        .slice(0, 10);
+      if (!top.length) { wrap.innerHTML = `<div class="empty-state">Top 10 winners will appear here once matches conclude.</div>`; return; }
+      wrap.innerHTML = top.map((u, idx) => `
+        <div class="lb-row">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="lb-rank ${idx === 0 ? 'r1' : idx === 1 ? 'r2' : idx === 2 ? 'r3' : ''}">${idx + 1}</div>
+            <div><div style="font-weight:800;font-size:14px;">${escapeHtml(u.ign)}</div><div class="xs muted">UID: ${escapeHtml(u.uid)}</div></div>
+          </div>
+          <div style="font-weight:900;font-size:15px;color:var(--green);">₹${u.totalWon}</div>
+        </div>`).join("");
+    }
+
+    function renderProfile(user) {
+      document.getElementById("prof-avatar").textContent = (user.ign || "K")[0].toUpperCase();
+      document.getElementById("prof-ign").textContent = user.ign;
+      document.getElementById("prof-uid").textContent = user.uid;
+      document.getElementById("prof-mobile").textContent = user.mobile;
+      document.getElementById("prof-refcode").textContent = user.referCode || makeReferCode(user.mobile);
+      document.getElementById("prof-matches").textContent = getMatchesList().filter(m => getMatchPlayersList(m).some(p => p.mobile === user.mobile)).length;
+      document.getElementById("prof-won").textContent = "₹" + (user.totalWon || 0);
+    }
+
+    function openEditProfileModal() {
+      const user = DB.users[currentUserMobile];
+      document.getElementById("edit-ign").value = user.ign;
+      document.getElementById("edit-uid").value = user.uid;
+      document.getElementById("modal-editprofile").classList.add("open");
+    }
+    async function saveProfileEdit(e) {
+      e.preventDefault();
+      await rootRef.child(`users/${currentUserMobile}`).update({
+        ign: document.getElementById("edit-ign").value.trim(),
+        uid: document.getElementById("edit-uid").value.trim()
+      });
+      closeModal("modal-editprofile");
+      showNotify("Profile Updated", "Your Free Fire IGN and UID have been saved.", "ok");
+    }
+    function openRulesModal() { document.getElementById("rules-content").textContent = DB.settings.rules || ""; document.getElementById("modal-rules").classList.add("open"); }
+    function copyChannelLink() { copyText(DB.settings.waChannel || "https://whatsapp.com/channel/0029VaEpOV5Chq6QhOdzyR3L", "Link Copied", "WhatsApp Channel link copied to clipboard."); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    /* ADMIN PANEL */
+    function openAdminPanel() {
+      if (currentUserMobile !== ADMIN_MOBILE) return showNotify("Access Denied", "Administrator privileges required.", "err");
+      document.getElementById("admin-overlay").classList.add("open");
+      renderAdminAll();
+    }
+    function closeAdminPanel() { document.getElementById("admin-overlay").classList.remove("open"); applyThemeAndSettings(DB); renderAll(); }
+    function switchAdminTab(tab, btn) {
+      document.querySelectorAll("#admin-overlay .page").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll("#admin-tabs .chip").forEach(c => c.classList.remove("active"));
+      document.getElementById("adm-" + tab).classList.add("active");
+      btn.classList.add("active");
+      renderAdminAll();
+    }
+
+    function renderAdminAll() {
+      if (!DB) return;
+      const matches = getMatchesList();
+      const txs = getTransactionsList();
+      const acts = getActivityList();
+      document.getElementById("adm-stat-players").textContent = Object.keys(DB.users || {}).length;
+      document.getElementById("adm-stat-matches").textContent = matches.filter(m => m.status === "UPCOMING").length;
+      document.getElementById("adm-stat-pending").textContent = txs.filter(t => t.status === "PENDING").length;
+      document.getElementById("adm-stat-alerts").textContent = acts.filter(a => a.isAlert).length;
+
+      const mBtn = document.getElementById("adm-maint-btn");
+      mBtn.textContent = DB.settings.maintenance ? "ON" : "OFF";
+      mBtn.className = "btn btn-sm " + (DB.settings.maintenance ? "btn-red" : "btn-green");
+
+      renderAdminMatches(matches);
+      renderAdminPayments(txs);
+      renderAdminPlayers();
+      renderAdminActivity(acts);
+      populateAdminSettings();
+    }
+
+    async function toggleMaintenance() {
+      const next = !DB.settings.maintenance;
+      await rootRef.child("settings").update({ maintenance: next });
+      showNotify("Maintenance Updated", `Maintenance mode is now ${next ? "ENABLED" : "DISABLED"}.`, "info");
+    }
+
+    async function sendBroadcastAlert(e) {
+      e.preventDefault();
+      await rootRef.child("broadcast").set({
+        id: "BC_" + Date.now(),
+        title: document.getElementById("bc-title").value.trim(),
+        message: document.getElementById("bc-msg").value.trim(),
+        ts: Date.now()
+      });
+      e.target.reset();
+      showNotify("Broadcast Sent", "Live popup notification delivered to all active users.", "ok");
+    }
+
+    async function adminCreateMatch(e) {
+      e.preventDefault();
+      const dtVal = document.getElementById("m-start-dt").value;
+      const startTs = dtVal ? new Date(dtVal).getTime() : Date.now() + 3600000;
+      const timeLabel = new Date(startTs).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+      const id = "M" + Date.now();
+      await rootRef.child(`matches/${id}`).set({
+        id,
+        title: document.getElementById("m-title").value.trim(),
+        mode: document.getElementById("m-mode").value,
+        map: document.getElementById("m-map").value,
+        fee: Number(document.getElementById("m-fee").value) || 0,
+        prize: Number(document.getElementById("m-prize").value) || 0,
+        perKill: Number(document.getElementById("m-kill").value) || 0,
+        maxSlots: Number(document.getElementById("m-slots").value) || 48,
+        startTs, time: timeLabel,
+        status: "UPCOMING", roomId: "", roomPass: "", players: {}, winner: null, createdAt: Date.now()
+      });
+      e.target.reset();
+      showNotify("Match Published", "The new tournament is now live for all players.", "ok");
+    }
+
+    function renderAdminMatches(matches) {
+      const wrap = document.getElementById("adm-matches-list");
+      if (!matches.length) { wrap.innerHTML = `<div class="empty-state">No matches created yet.</div>`; return; }
+      wrap.innerHTML = matches.map(m => {
+        const players = getMatchPlayersList(m);
+        return `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+              <div>
+                <div style="font-weight:800;font-size:14px;">${escapeHtml(m.title)}</div>
+                <div class="xs muted">${escapeHtml(m.mode)} • ${escapeHtml(m.map)} • Fee ₹${m.fee} • Prize ₹${m.prize}</div>
+                <div class="xs muted">Joined: ${players.length}/${m.maxSlots} • Room: ${m.roomId ? m.roomId : 'Not Set'}</div>
+              </div>
+              <span class="badge ${m.status === 'UPCOMING' ? 'badge-accent' : 'badge-green'}">${m.status}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+              <button class="btn btn-ghost btn-sm" onclick="openRoomModal('${m.id}')">🔑 Room ID/Pass</button>
+              <button class="btn btn-ghost btn-sm" onclick="openPlayersModal('${m.id}')">👥 Players (${players.length})</button>
+              ${m.status === 'UPCOMING' ? `<button class="btn btn-green btn-sm" onclick="openWinnerModal('${m.id}')">🏆 End &amp; Pay</button>` : ''}
+              <button class="btn btn-red btn-sm" onclick="deleteMatch('${m.id}')">Delete</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function openRoomModal(matchId) {
+      const m = DB.matches[matchId];
+      document.getElementById("adm-m-modal-title").textContent = "Publish Room Credentials";
+      document.getElementById("adm-m-modal-body").innerHTML = `
+        <form onsubmit="saveRoomDetails(event, '${matchId}')">
+          <div class="field"><label>Room ID</label><input id="rm-id" class="input" value="${escapeHtml(m.roomId || '')}" required /></div>
+          <div class="field"><label>Room Password</label><input id="rm-pass" class="input" value="${escapeHtml(m.roomPass || '')}" /></div>
+          <button type="submit" class="btn btn-primary btn-block">Publish &amp; Alert Players</button>
+        </form>`;
+      document.getElementById("modal-adm-match").classList.add("open");
+    }
+
+    async function saveRoomDetails(e, matchId) {
+      e.preventDefault();
+      await rootRef.child(`matches/${matchId}`).update({
+        roomId: document.getElementById("rm-id").value.trim(),
+        roomPass: document.getElementById("rm-pass").value.trim()
+      });
+      closeModal("modal-adm-match");
+      showNotify("Room Credentials Live", "Joined players have been alerted with the Room ID & Password.", "ok");
+    }
+
+    function openPlayersModal(matchId) {
+      const m = DB.matches[matchId];
+      const players = getMatchPlayersList(m);
+      const uids = players.map(p => {
+        const tm = (p.teammates || []).map(t => `${t.ign}:${t.uid}`).join(" | ");
+        return `${p.ign}: ${p.uid}${tm ? ' [Team: ' + tm + ']' : ''}`;
+      }).join("\n");
+      document.getElementById("adm-m-modal-title").textContent = `Joined Players (${players.length})`;
+      document.getElementById("adm-m-modal-body").innerHTML = players.length ? `
+        <button class="btn btn-primary btn-sm btn-block" style="margin-bottom:10px;" onclick="copyText(\`${uids.replace(/`/g, '')}\`, 'Player List Copied', 'All IGNs, UIDs and teammates copied.')">Copy All IGN, UIDs &amp; Teams</button>
+        ${players.map((p, i) => `
+          <div class="list-row">
+            <div>
+              <div style="font-weight:800;font-size:13px;">${i + 1}. ${escapeHtml(p.ign)}</div>
+              <div class="xs muted">UID: ${escapeHtml(p.uid)} • +91 ${escapeHtml(p.mobile)}</div>
+              ${(p.teammates && p.teammates.length) ? `<div class="xs" style="color:var(--yellow);">Team: ${p.teammates.map(t => `${escapeHtml(t.ign)} (${escapeHtml(t.uid)})`).join(", ")}</div>` : ''}
+            </div>
+            <a href="https://wa.me/${formatWaNumber(p.mobile)}" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-sm">WA</a>
+          </div>`).join("")}` : `<div class="empty-state">No players have joined yet.</div>`;
+      document.getElementById("modal-adm-match").classList.add("open");
+    }
+
+    function openWinnerModal(matchId) {
+      const m = DB.matches[matchId];
+      const opts = getMatchPlayersList(m).map(p => `<option value="${p.mobile}">${escapeHtml(p.ign)} (${escapeHtml(p.uid)})</option>`).join("");
+      document.getElementById("adm-m-modal-title").textContent = "Declare Winner & Credit Prize";
+      document.getElementById("adm-m-modal-body").innerHTML = `
+        <form onsubmit="declareWinner(event, '${matchId}')">
+          <div class="field"><label>Select Joined Winner</label><select id="win-mobile" class="input" required><option value="">-- Select Player --</option>${opts}</select></div>
+          <div class="field"><label>Prize Amount (₹)</label><input type="number" id="win-prize" class="input" value="${m.prize}" min="0" required /></div>
+          <button type="submit" class="btn btn-green btn-block">End Match &amp; Pay Winner</button>
+        </form>`;
+      document.getElementById("modal-adm-match").classList.add("open");
+    }
+
+    async function declareWinner(e, matchId) {
+      e.preventDefault();
+      const mob = document.getElementById("win-mobile").value;
+      const prize = Number(document.getElementById("win-prize").value) || 0;
+      const m = DB.matches[matchId];
+      const user = DB.users[mob];
+      if (!user) return showNotify("Error", "Selected player not found.", "err");
+
+      await rootRef.child(`users/${mob}`).update({
+        wallet: (user.wallet || 0) + prize,
+        totalWon: (user.totalWon || 0) + prize
+      });
+      await rootRef.child(`matches/${matchId}`).update({
+        status: "COMPLETED",
+        winner: { mobile: user.mobile, ign: user.ign, uid: user.uid, prize }
+      });
+      const txId = "PRZ_" + Date.now();
+      await rootRef.child(`transactions/${txId}`).set({
+        id: txId, mobile: user.mobile, ign: user.ign,
+        type: "PRIZE", amount: prize, status: "APPROVED",
+        note: "Winner Prize: " + m.title, ts: Date.now(),
+        time: new Date().toLocaleString("en-IN")
+      });
+
+      const resText = `🏆 KAVI ESPORTS RESULT 🏆\nMatch: ${m.title}\nWinner: ${user.ign} (UID: ${user.uid})\nPrize Won: ₹${prize} (Credited to Wallet)\n\nCheck app for upcoming matches!`;
+      const waChan = DB.settings.waChannel || "https://whatsapp.com/channel/0029VaEpOV5Chq6QhOdzyR3L";
+      document.getElementById("adm-m-modal-body").innerHTML = `
+        <div style="text-align:center;">
+          <div style="font-size:32px;">🎉</div>
+          <h4 style="margin:6px 0;">Winner Paid ₹${prize}</h4>
+          <p class="xs muted">Leaderboard updated automatically. Share result on your WhatsApp Channel.</p>
+          <button class="btn btn-primary btn-block" style="margin-bottom:8px;" onclick="copyText(\`${resText.replace(/`/g, '')}\`, 'Result Copied', 'Paste this result in your WhatsApp Channel.')">Copy Result Text</button>
+          <a href="${waChan}" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-block">Open WhatsApp Channel</a>
+        </div>`;
+    }
+
+    async function deleteMatch(matchId) {
+      if (!confirm("Delete this match permanently?")) return;
+      await rootRef.child(`matches/${matchId}`).remove();
+      showNotify("Match Deleted", "The tournament has been removed.", "info");
+    }
+
+    function renderAdminPayments(txs) {
+      const wrap = document.getElementById("adm-payments-list");
+      const list = txs.filter(t => t.type === "DEPOSIT" || t.type === "WITHDRAW");
+      if (!list.length) { wrap.innerHTML = `<div class="empty-state">No deposit or withdrawal requests yet.</div>`; return; }
+      wrap.innerHTML = list.map(t => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+              <span class="badge ${t.type === 'DEPOSIT' ? 'badge-blue' : 'badge-yellow'}">${t.type === 'WITHDRAW' && t.method === 'REDEEM_CODE' ? 'PLAY REDEEM' : t.type}</span>
+              <span class="badge ${t.status === 'APPROVED' ? 'badge-green' : t.status === 'REJECTED' ? 'badge-red' : 'badge-yellow'}">${t.status}</span>
+              <div style="font-weight:800;font-size:14px;margin-top:5px;">${escapeHtml(t.ign)} (+91 ${escapeHtml(t.mobile)})</div>
+              <div class="xs muted">${escapeHtml(t.note)}</div>
+              ${t.redeemCode ? `<div class="xs" style="color:#93c5fd;margin-top:2px;">Code Sent: ${escapeHtml(t.redeemCode)}</div>` : ''}
+              <div class="xs muted">${escapeHtml(t.time)}</div>
+            </div>
+            <div style="font-size:18px;font-weight:900;color:${t.type === 'DEPOSIT' ? 'var(--green)' : 'var(--yellow)'};">₹${t.amount}</div>
+          </div>
+          ${t.status === "PENDING" ? `
+            <div class="grid-2" style="margin-top:10px;">
+              <button class="btn btn-green btn-sm" onclick="processPayment('${t.id}', 'APPROVED')">✓ Approve</button>
+              <button class="btn btn-red btn-sm" onclick="processPayment('${t.id}', 'REJECTED')">✕ Reject</button>
+            </div>` : ''}
+        </div>`).join("");
+    }
+
+    async function processPayment(txId, decision) {
+      const tx = DB.transactions[txId];
+      if (!tx || tx.status !== "PENDING") return;
+      const user = DB.users[tx.mobile];
+      const patch = { status: decision };
+
+      if (tx.type === "WITHDRAW" && tx.method === "REDEEM_CODE" && decision === "APPROVED") {
+        const code = prompt("Enter the Google Play Redeem Code to deliver to the player (will appear in their Wallet History):");
+        if (code === null) return;
+        patch.redeemCode = code.trim();
+      }
+
+      await rootRef.child(`transactions/${txId}`).update(patch);
+      if (tx.type === "DEPOSIT" && decision === "APPROVED" && user) {
+        await rootRef.child(`users/${tx.mobile}`).update({ wallet: (user.wallet || 0) + tx.amount });
+      }
+      if (tx.type === "WITHDRAW" && decision === "REJECTED" && user) {
+        await rootRef.child(`users/${tx.mobile}`).update({ wallet: (user.wallet || 0) + tx.amount });
+      }
+      showNotify("Request Updated", `Transaction marked as ${decision}.`, "ok");
+    }
+
+    function renderAdminPlayers() {
+      const q = (document.getElementById("adm-player-search").value || "").toLowerCase();
+      const users = Object.values(DB.users || {}).filter(u =>
+        u.mobile.includes(q) || (u.ign || "").toLowerCase().includes(q) || (u.uid || "").includes(q)
+      );
+      const wrap = document.getElementById("adm-players-list");
+      if (!users.length) { wrap.innerHTML = `<div class="empty-state">No players found.</div>`; return; }
+      wrap.innerHTML = users.map(u => `
+        <div class="card">
+          <div style="font-weight:800;font-size:14px;">${escapeHtml(u.ign)} ${u.mobile === ADMIN_MOBILE ? '<span class="badge badge-accent">ADMIN</span>' : ''} ${u.blocked ? '<span class="badge badge-red">BLOCKED</span>' : ''}</div>
+          <div class="xs muted">📱 +91 ${escapeHtml(u.mobile)} • UID: ${escapeHtml(u.uid)}</div>
+          <div class="xs muted">🔑 Pass: ${escapeHtml(u.password)} • Ref: ${escapeHtml(u.referCode || makeReferCode(u.mobile))} (${u.referCount || 0})</div>
+          <div class="xs" style="color:var(--green);margin-top:3px;font-weight:700;">Wallet: ₹${u.wallet || 0} • Won: ₹${u.totalWon || 0}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+            <a href="https://wa.me/${formatWaNumber(u.mobile)}" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-sm">WA</a>
+            <button class="btn btn-ghost btn-sm" onclick="adminAdjustWallet('${u.mobile}')">± Wallet</button>
+            <button class="btn btn-ghost btn-sm" onclick="copyText('IGN: ${escapeHtml(u.ign)} | UID: ${escapeHtml(u.uid)} | Mob: ${u.mobile}', 'Player Copied', 'Player details copied to clipboard.')">Copy</button>
+            ${u.mobile !== ADMIN_MOBILE ? `<button class="btn ${u.blocked ? 'btn-green' : 'btn-red'} btn-sm" onclick="toggleBlockUser('${u.mobile}')">${u.blocked ? 'Unblock' : 'Block'}</button>` : ''}
+            ${u.mobile !== ADMIN_MOBILE ? `<button class="btn btn-red btn-sm" onclick="deleteUserCloud('${u.mobile}')">Delete</button>` : ''}
+          </div>
+        </div>`).join("");
+    }
+
+    async function adminAdjustWallet(mobile) {
+      const val = prompt("Enter +amount to credit (e.g. 50) or -amount to deduct (e.g. -20):");
+      if (val === null) return;
+      const amt = Number(val);
+      if (isNaN(amt) || amt === 0) return showNotify("Invalid Amount", "Please enter a valid non-zero number.", "err");
+      const u = DB.users[mobile]; if (!u) return;
+      const nextWallet = Math.max(0, (u.wallet || 0) + amt);
+      await rootRef.child(`users/${mobile}`).update({ wallet: nextWallet });
+      const txId = "ADM_" + Date.now();
+      await rootRef.child(`transactions/${txId}`).set({
+        id: txId, mobile: u.mobile, ign: u.ign,
+        type: amt > 0 ? "ADMIN_ADD" : "ADMIN_DEDUCT",
+        amount: Math.abs(amt), status: "APPROVED",
+        note: amt > 0 ? "Credited by Admin" : "Deducted by Admin",
+        ts: Date.now(), time: new Date().toLocaleString("en-IN")
+      });
+      showNotify("Wallet Adjusted", `${u.ign}'s updated balance is ₹${nextWallet}.`, "ok");
+    }
+
+    async function toggleBlockUser(mobile) {
+      const u = DB.users[mobile]; if (!u) return;
+      const next = !u.blocked;
+      await rootRef.child(`users/${mobile}`).update({ blocked: next });
+      showNotify("Account Status Updated", `${u.ign} has been ${next ? "blocked" : "unblocked"}.`, "info");
+    }
+
+    async function deleteUserCloud(mobile) {
+      if (!confirm(`Permanently delete +91 ${mobile} from cloud?`)) return;
+      await rootRef.child(`users/${mobile}`).remove();
+      showNotify("Player Deleted", "Account permanently removed from Firebase.", "info");
+    }
+
+    function setActivityFilter(f) {
+      currentActivityFilter = f;
+      document.getElementById("act-filter-all").classList.toggle("active", f === "ALL");
+      document.getElementById("act-filter-alerts").classList.toggle("active", f === "ALERTS");
+      renderAdminActivity(getActivityList());
+    }
+
+    function renderAdminActivity(acts) {
+      const wrap = document.getElementById("adm-activity-list");
+      const list = currentActivityFilter === "ALERTS" ? acts.filter(a => a.isAlert) : acts;
+      if (!list.length) { wrap.innerHTML = `<div class="empty-state">No activity logs recorded yet.</div>`; return; }
+      wrap.innerHTML = list.slice(0, 100).map(a => `
+        <div class="${a.isAlert ? 'alert-card' : 'card'}" style="padding:10px 12px;margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="badge ${a.isAlert ? 'badge-red' : 'badge-blue'}">${escapeHtml(a.type)}</span>
+            <span class="xs muted">${escapeHtml(a.time)}</span>
+          </div>
+          <div style="font-size:13px;font-weight:700;margin-top:5px;">${escapeHtml(a.detail)}</div>
+          <div class="xs muted" style="margin-top:2px;">Mobile: ${escapeHtml(a.mobile)} • Device: ${escapeHtml(a.deviceId)}</div>
+        </div>`).join("");
+    }
+
+    function populateAdminSettings() {
+      const s = DB.settings || defaultSettings();
+      document.getElementById("set-appname").value = s.appName || "Kavi";
+      document.getElementById("set-accent").value = s.accent || "#ff5500";
+      document.getElementById("set-refer-bonus").value = s.referBonus ?? 5;
+      document.getElementById("set-btitle").value = s.bannerTitle || "";
+      document.getElementById("set-bsub").value = s.bannerSub || "";
+      document.getElementById("set-bbtn").value = s.bannerBtn || "";
+      document.getElementById("set-bimg").value = s.bannerImg || "";
+      document.getElementById("set-ticker").value = s.ticker || "";
+      document.getElementById("set-upi").value = s.upiId || "9128990181@mbk";
+      document.getElementById("set-wa-num").value = s.waNumber || "9128990181";
+      document.getElementById("set-wa-channel").value = s.waChannel || "";
+      document.getElementById("set-rules").value = s.rules || "";
+      document.getElementById("set-app-ver").value = s.latestVersion || "4.0";
+      document.getElementById("set-force-upd").value = String(Boolean(s.forceUpdate));
+      document.getElementById("set-upd-url").value = s.updateUrl || "";
+    }
+
+    async function saveAdminSettings(e) {
+      e.preventDefault();
+      await rootRef.child("settings").update({
+        appName: document.getElementById("set-appname").value.trim(),
+        accent: document.getElementById("set-accent").value,
+        referBonus: Number(document.getElementById("set-refer-bonus").value) || 0,
+        bannerTitle: document.getElementById("set-btitle").value.trim(),
+        bannerSub: document.getElementById("set-bsub").value.trim(),
+        bannerBtn: document.getElementById("set-bbtn").value.trim(),
+        bannerImg: document.getElementById("set-bimg").value.trim(),
+        ticker: document.getElementById("set-ticker").value.trim(),
+        upiId: document.getElementById("set-upi").value.trim(),
+        waNumber: document.getElementById("set-wa-num").value.trim(),
+        waChannel: document.getElementById("set-wa-channel").value.trim(),
+        rules: document.getElementById("set-rules").value,
+        latestVersion: document.getElementById("set-app-ver").value.trim() || "4.0",
+        forceUpdate: document.getElementById("set-force-upd").value === "true",
+        updateUrl: document.getElementById("set-upd-url").value.trim()
+      });
+      showNotify("Settings Saved", "All customizations are now live across all devices.", "ok");
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(DB, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "kavi-esports-v4-backup.json";
+      a.click();
+      showNotify("Backup Exported", "Cloud database JSON downloaded.", "ok");
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
+    }
+  </script>
+</body>
+</html>
