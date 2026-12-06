@@ -1,9 +1,9 @@
 {
-  "name": "Kavi — Free Fire Tournaments",
+  "name": "Kavi — Free Fire Esports Arena",
   "short_name": "Kavi",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0b0e14",
-  "theme_color": "#0b0e14",
+  "background_color": "#070a0f",
+  "theme_color": "#070a0f",
   "orientation": "portrait"
 }
